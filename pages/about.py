@@ -5,27 +5,30 @@ from components.common import render_demo_banner, render_footer
 def show():
     render_demo_banner()
     st.title("About MediCycle")
-    st.subheader("The problem being explored")
+    st.subheader("The problem")
     st.write(
-        "Unused medicines can arise for many reasons, including treatment changes, "
-        "over-purchasing, incomplete use and expiry. People may not know which disposal or "
-        "take-back options are legitimate, and charitable programs may find it hard to make "
-        "their authorized program information visible."
+        "Unused medicines pile up in homes after treatment changes, over-buying or incomplete use, "
+        "and many expire. People often do not know which organizations might be able to use "
+        "unopened medicines, and organizations struggle to say what they need."
     )
-    st.subheader("Mission")
-    st.write(
-        "MediCycle is a proposed information and coordination platform exploring "
-        "how people can discover authorized medicine take-back or donation programs, "
-        "without bypassing legal or safety controls."
+    st.subheader("What MediCycle does")
+    st.markdown(
+        "- **Donation registration** with expiry tracking\n"
+        "- **Nearby organization directory**\n"
+        "- **Donation requests** posted by organizations\n"
+        "- **Availability dashboard** of what is listed\n"
+        "- **Offer and decision workflow** with a full status history"
     )
-    st.subheader("Platform boundary")
+    st.subheader("What it does not do")
     st.write(
-        "MediCycle is a coordination concept. It is not a pharmacy, clinic, prescriber, "
-        "dispensing service, medicine handler, or authority that determines medicine eligibility."
+        "MediCycle is a coordination tool. It is not a pharmacy, clinic, prescriber or dispensing "
+        "service, and it never collects, stores, ships or hands over medicine. It does not judge "
+        "whether a medicine is safe or suitable. Each organization decides what it accepts and "
+        "arranges any handover itself."
     )
     st.info(
-        "Any real acceptance, custody, transport, storage, dispensing, or "
-        "redistribution must be handled by an appropriately authorized entity."
+        "This is a prototype with fictional sample organizations. A real launch needs legal, pharmacy, "
+        "privacy and partner review first (see the project documentation)."
     )
     render_footer()
 

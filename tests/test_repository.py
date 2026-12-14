@@ -3,133 +3,102 @@ import sqlite3
 import pytest
 
 from data import repository
-from data.database import get_connection
-from services.workflow import STATUSES, TRANSITIONS, allowed_next
+from data.database import get_connection, initialize_database
+from services.workflow import DONATION_STATUSES, DONATION_TRANSITIONS
 
-NOW = "2030-01-01T00:00:00+00:00"
+NOW = "2026-12-14T00:00:00+00:00"
 
 
-def make(code="DEMO-TEST0001"):
-    return repository.create_demo_inquiry({
-        "reference_code": code, "sample_label": "Fictional", "program_name": "Sample Community Program A",
-        "quantity_band": "1–5 (demo)", "expiry_month": "2030-06",
-        "packaging_note": "Fictional unopened example", "created_at": NOW,
+def make(ref="DON-T0000001"):
+    return repository.create_donation({
+        "reference_code": ref, "manage_hash": "h", "medicine_name": "X", "strength": "",
+        "dosage_form": "Tablet", "quantity": 1, "city": "Hyderabad", "expiry_month": "2030-01",
+        "created_at": NOW,
     })
 
 
-def test_programs_are_seeded_and_fictional():
-    programs = repository.list_programs()
-    assert len(programs) >= 2
-    assert all("FICTIONAL SAMPLE" in p["verification_label"] for p in programs)
-
-
-def test_initialize_is_idempotent():
-    from data.database import initialize_database
-    n = len(repository.list_programs())
+def test_orgs_seeded_fictional_and_idempotent():
+    orgs = repository.list_organizations()
+    assert len(orgs) == 8 and all("FICTIONAL" in o["verification_label"] for o in orgs)
     initialize_database()
-    assert len(repository.list_programs()) == n
+    assert len(repository.list_organizations()) == 8
 
 
-def test_create_inserts_inquiry_and_creation_event():
-    inquiry_id = make()
-    rows = repository.list_demo_inquiries()
-    assert len(rows) == 1 and rows[0]["status"] == "NEW"
-    events = repository.list_status_events(inquiry_id)
-    assert len(events) == 1 and events[0]["new_status"] == "NEW" and events[0]["old_status"] is None
+def test_create_records_event():
+    d = make()
+    assert repository.get_donation(d)["status"] == "LISTED"
+    ev = repository.list_donation_events(d)
+    assert len(ev) == 1 and ev[0]["new_status"] == "LISTED"
 
 
-def test_reference_codes_must_be_unique():
-    make("DEMO-DUPLICATE")
+def test_unique_reference():
+    make("DON-SAME")
     with pytest.raises(sqlite3.IntegrityError):
-        make("DEMO-DUPLICATE")
-    assert len(repository.list_demo_inquiries()) == 1
+        make("DON-SAME")
 
 
-def test_is_demo_must_be_one():
-    with pytest.raises(sqlite3.IntegrityError):
-        with get_connection() as conn:
-            conn.execute(
-                "INSERT INTO demo_inquiries (reference_code, sample_label, program_name, quantity_band,"
-                " expiry_month, packaging_note, status, created_at, is_demo)"
-                " VALUES ('X','x','x','x','x','x','NEW','x',0)"
-            )
-
-
-def test_status_check_constraint():
+@pytest.mark.parametrize("sql", [
+    "INSERT INTO donations (reference_code, manage_hash, medicine_name, dosage_form, quantity, city,"
+    " expiry_month, status, created_at, updated_at) VALUES ('A','h','x','t',1,'c','2030-01','APPROVED','n','n')",
+    "INSERT INTO donations (reference_code, manage_hash, medicine_name, dosage_form, quantity, city,"
+    " expiry_month, created_at, updated_at) VALUES ('B','h','x','t',0,'c','2030-01','n','n')",
+    "INSERT INTO donations (reference_code, manage_hash, medicine_name, dosage_form, quantity, city,"
+    " expiry_month, created_at, updated_at, is_demo) VALUES ('C','h','x','t',1,'c','2030-01','n','n',0)",
+    "INSERT INTO donation_events (donation_id, new_status, actor_label, note, created_at) VALUES (999,'LISTED','a','b','c')",
+])
+def test_constraints(sql):
     with pytest.raises(sqlite3.IntegrityError):
         with get_connection() as conn:
-            conn.execute(
-                "INSERT INTO demo_inquiries (reference_code, sample_label, program_name, quantity_band,"
-                " expiry_month, packaging_note, status, created_at)"
-                " VALUES ('X','x','x','x','x','x','APPROVED','x')"
-            )
+            conn.execute(sql)
 
 
-def test_event_requires_existing_inquiry():
-    with pytest.raises(sqlite3.IntegrityError):
-        with get_connection() as conn:
-            conn.execute(
-                "INSERT INTO demo_status_events (inquiry_id, new_status, actor_label, note, created_at)"
-                " VALUES (999, 'NEW', 'a', 'b', 'c')"
-            )
+PATH = {"LISTED": [], "PENDING": ["PENDING"], "ACCEPTED": ["PENDING", "ACCEPTED"],
+        "DECLINED": ["PENDING", "DECLINED"], "COMPLETED": ["PENDING", "ACCEPTED", "COMPLETED"],
+        "WITHDRAWN": ["WITHDRAWN"], "EXPIRED": ["EXPIRED"]}
 
 
-def _set_status(inquiry_id, path):
-    for s in path:
-        repository.update_demo_status(inquiry_id, s, "DEMO_ADMIN", "n", NOW)
-
-
-PATHS = {  # shortest route from NEW to each status
-    "NEW": [], "UNDER_REVIEW": ["UNDER_REVIEW"], "REFERRED": ["UNDER_REVIEW", "REFERRED"],
-    "DECLINED": ["DECLINED"], "CLOSED": ["CLOSED"],
-}
-
-
-@pytest.mark.parametrize("old", STATUSES)
-@pytest.mark.parametrize("new", [s for s in STATUSES if s != "NEW"])
-def test_every_transition_allowed_or_rejected(old, new):
-    inquiry_id = make()
-    _set_status(inquiry_id, PATHS[old])
-    events_before = len(repository.list_status_events(inquiry_id))
-    if new in TRANSITIONS[old]:
-        repository.update_demo_status(inquiry_id, new, "DEMO_ADMIN", "n", NOW)
-        assert repository.get_demo_inquiry(inquiry_id)["status"] == new
-        assert len(repository.list_status_events(inquiry_id)) == events_before + 1
+@pytest.mark.parametrize("old", DONATION_STATUSES)
+@pytest.mark.parametrize("new", DONATION_STATUSES)
+def test_every_transition(old, new):
+    d = make()
+    org = repository.list_organizations()[0]["id"]
+    for s in PATH[old]:
+        repository.transition_donation(d, s, "T", "n", NOW, organization_id=org if s == "PENDING" else None)
+    n_events = len(repository.list_donation_events(d))
+    if new in DONATION_TRANSITIONS[old]:
+        repository.transition_donation(d, new, "T", "n", NOW)
+        assert repository.get_donation(d)["status"] == new
+        assert len(repository.list_donation_events(d)) == n_events + 1
     else:
-        with pytest.raises(ValueError, match="not allowed"):
-            repository.update_demo_status(inquiry_id, new, "DEMO_ADMIN", "n", NOW)
-        assert repository.get_demo_inquiry(inquiry_id)["status"] == old
-        assert len(repository.list_status_events(inquiry_id)) == events_before
+        with pytest.raises(ValueError):
+            repository.transition_donation(d, new, "T", "n", NOW)
+        assert repository.get_donation(d)["status"] == old
+        assert len(repository.list_donation_events(d)) == n_events
 
 
-def test_closed_cannot_move_to_referred():  # T-010
-    inquiry_id = make()
-    _set_status(inquiry_id, ["CLOSED"])
+def test_clear_assignment_on_relist():
+    d = make()
+    org = repository.list_organizations()[0]["id"]
+    repository.transition_donation(d, "PENDING", "T", "n", NOW, organization_id=org)
+    repository.transition_donation(d, "DECLINED", "T", "n", NOW)
+    repository.transition_donation(d, "LISTED", "T", "n", NOW, clear_assignment=True)
+    assert repository.get_donation(d)["organization_id"] is None
+
+
+def test_requests_crud_and_org_scope():
+    o1, o2 = [o["id"] for o in repository.list_organizations()[:2]]
+    rid = repository.create_request(o1, "ORS", 5, "High", "", NOW)
+    assert repository.list_requests("OPEN")[0]["id"] == rid
     with pytest.raises(ValueError):
-        repository.update_demo_status(inquiry_id, "REFERRED", "DEMO_ADMIN", "n", NOW)
+        repository.set_request_status(rid, o2, "CLOSED")  # other org cannot close it
+    repository.set_request_status(rid, o1, "FULFILLED")
+    assert repository.list_requests("OPEN") == []
 
 
-def test_unsupported_status_and_missing_inquiry():
-    inquiry_id = make()
-    with pytest.raises(ValueError, match="Unsupported"):
-        repository.update_demo_status(inquiry_id, "APPROVED", "DEMO_ADMIN", "n", NOW)
-    with pytest.raises(ValueError, match="not found"):
-        repository.update_demo_status(12345, "CLOSED", "DEMO_ADMIN", "n", NOW)
-
-
-def test_filter_and_counts():
-    a, b = make("DEMO-A"), make("DEMO-B")
-    _set_status(b, ["UNDER_REVIEW"])
-    assert [r["id"] for r in repository.list_demo_inquiries("UNDER_REVIEW")] == [b]
-    assert repository.count_by_status() == {"NEW": 1, "UNDER_REVIEW": 1}
-
-
-def test_sql_injection_text_is_stored_literally():
-    code = "DEMO-X'); DROP TABLE demo_inquiries;--"
-    make(code)
-    assert repository.list_demo_inquiries()[0]["reference_code"] == code
-
-
-def test_allowed_next_matches_spec():
-    assert allowed_next("NEW") == ["UNDER_REVIEW", "DECLINED", "CLOSED"]
-    assert allowed_next("CLOSED") == []
+def test_list_filters():
+    a, b = make("DON-A"), make("DON-B")
+    org = repository.list_organizations()[0]["id"]
+    repository.transition_donation(b, "PENDING", "T", "n", NOW, organization_id=org)
+    assert [d["id"] for d in repository.list_donations(["LISTED"])] == [a]
+    assert [d["id"] for d in repository.list_donations(org_id=org)] == [b]
+    assert repository.count_by_status() == {"LISTED": 1, "PENDING": 1}

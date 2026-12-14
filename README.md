@@ -1,40 +1,46 @@
 # MediCycle
 
-Educational prototype of a medicine-waste information and donation-coordination concept.
+**Medicine waste reduction & donation platform (prototype).** It connects people who have unused,
+unopened medicines with charitable organizations that may be able to use them.
 
-> **DEMO ONLY.** Fictional data only. MediCycle does not accept, approve, assess, store,
-> transport or transfer any medicine, and gives no medical, pharmaceutical or legal advice.
-> Real workflows stay disabled until legal, pharmacy, privacy, security and partner reviews approve them.
+> **Prototype.** The organizations are fictional samples and are not verified. Do not enter
+> personal information. Registering or offering a medicine is not approval: only the receiving
+> organization decides, and it arranges any handover itself. MediCycle never handles medicine and
+> gives no medical advice.
 
-Full specification: [docs/](docs/Sreevenkat_MediCycle_Complete_Technical_Documentation.pdf)
+## Features
 
-## What it does
-
-| Area | Pages |
+| Feature | Where |
 |---|---|
-| Explore | Home, About, How It Works, Program Directory (search + service-area filter), Safety & Disposal |
-| Demo workspace | Demo Inquiry (validated form), Demo Dashboard, Demo Review Queue, Status History |
-| Support | Help & FAQ, Privacy Notice (prototype), Terms / Disclaimer (draft) |
+| Medicine donation registration | **Register a Donation**: validated form with four safety declarations. Expired items are rejected. You get a reference code and a private manage code. |
+| Expiry-date tracking | **Expiry Tracker**: every active item in expiry bands (expired, ≤30, ≤90, ≤180, later days). Items auto-expire when their month passes. |
+| Nearby NGO directory | **Nearby Organizations**: pick your city to sort organizations by distance, with search and a radius filter. |
+| Donation request management | **Organization Requests** board and the **Organization Workspace**: organizations post needs, accept or decline offers, and record receipt. Donors can offer against a request. |
+| Medicine availability dashboard | **Medicine Availability**: totals and charts by medicine, city and expiry, plus a filterable list of listings. |
+| Donor self-service | **My Donation**: look up a donation with your codes, offer it, withdraw it, relist it after a decline, and see its full history. |
 
-- Submit a fictional inquiry and get a `DEMO-XXXXXXXX` reference code (stored in local SQLite).
-- Review queue: filter by status, open a record, move it through the allowed demo statuses
-  (`NEW → UNDER_REVIEW → REFERRED → CLOSED`, plus `DECLINED`). Every change is logged with a timestamp and actor `DEMO_ADMIN`.
-- Dashboard counts are computed from the database and labelled DEMO DATA.
-- Three fictional sample inquiries are seeded on first run so the demo is not empty.
+### Donation lifecycle
+
+```
+LISTED ──offer──▶ PENDING ──accept──▶ ACCEPTED ──receive──▶ COMPLETED
+   ▲                 │
+   └──relist── DECLINED ◀──decline──┘
+Any active state ──▶ WITHDRAWN (donor)  /  EXPIRED (automatic)
+```
+
+Each organization can set its own "minimum months before expiry" (a sample rule), which is checked when an item is offered.
+
+Try it: on **My Donation**, use reference `DON-DEMO0001` with manage code `demo1-code1` (fictional sample).
 
 ## Architecture
 
 ```
-pages/        Streamlit UI only (no SQL)
-components/   shared banner, footer, cards
-services/     validation, workflow rules, inquiry/review services
-data/         SQLite schema (database.py) + parameterized queries (repository.py)
-tests/        pytest + Streamlit AppTest (isolated temp DB per test)
+pages/        Streamlit UI (no SQL)
+components/   banner, footer, cards, table rows
+services/     validation, expiry, geo, workflow, donation_service, ngo_service, availability
+data/         SQLite schema (database.py), parameterized queries (repository.py), sample seed
+tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (147 tests)
 ```
-
-Safeguards: server-side allow-lists, parameterized SQL, DB constraints (`is_demo = 1`, status check,
-foreign keys), no stack traces shown to users, form contents never logged, labels that look like
-emails/phone numbers are rejected, no accounts and no uploads.
 
 ## Run locally
 
@@ -45,15 +51,14 @@ streamlit run app.py
 python -m pytest -q
 ```
 
-Environment variables (all optional): `MEDICYCLE_DB` (database path), `MEDICYCLE_SEED_SAMPLES=false` (skip sample inquiries).
+Optional environment variables: `MEDICYCLE_DB` (database path), `MEDICYCLE_SEED_SAMPLES=false`.
 
 ## Deploy
 
-Pushes to `main` run CI (GitHub Actions) and redeploy on Streamlit Community Cloud
-(repo `Sreevenkat28/medicycle`, branch `main`, main file `app.py`). The hosted SQLite file is
-ephemeral: demo data resets on restart, which is fine for fictional data and **not** acceptable for real records.
+Pushes to `main` run CI (GitHub Actions) and redeploy on Streamlit Community Cloud (`app.py`).
+The hosted SQLite file is ephemeral, so data resets on restart. A real launch needs a managed database.
 
-## Known limitations / open decisions
+## Before any real use
 
-The review queue is a demo screen, not a security boundary. Legal, partner, authentication, hosting
-and retention decisions (D-01 to D-08 in the spec) are open and block any real-data use.
+See [CHANGELOG.md](CHANGELOG.md) and the spec in [docs/](docs/). Legal, pharmacy, privacy, partner
+verification and authentication decisions (D-01 to D-08) are still open.

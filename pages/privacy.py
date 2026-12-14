@@ -7,26 +7,26 @@ def show():
     st.title("Privacy Notice (prototype)")
     st.warning(
         "This is a prototype notice, not a legal privacy policy and not legal approval. "
-        "A real release needs a reviewed notice (decisions D-03 and D-06 are still open)."
+        "A real release needs a reviewed notice (decisions D-03 and D-06 are open)."
     )
-    st.subheader("What this demo stores")
+    st.subheader("What the prototype stores")
     st.markdown(
-        "- Fictional sample labels, program choices, quantity bands, expiry months and "
-        "packaging descriptions you type into the demo form\n"
-        "- Timestamps and status-change events for those fictional records"
+        "- The medicine details you register (name, strength, form, quantity, expiry month, city)\n"
+        "- A reference code, and a **hash** of your manage code (the code itself is not stored)\n"
+        "- Timestamps and status-change events\n"
+        "- Sample organizations and requests (fictional)"
     )
-    st.subheader("What this demo must not receive")
+    st.subheader("What it must not receive")
     st.markdown(
         "- Names, addresses, phone numbers or email addresses\n"
-        "- Patient, prescription, diagnosis or other health information\n"
-        "- Real medicine details, labels, photos or documents"
+        "- Patient, prescription or diagnosis information\n"
+        "- Photos, labels or documents"
     )
     st.subheader("Other details")
     st.markdown(
-        "- No accounts, no analytics, no cookies set by this app's own code\n"
-        "- Demo data lives in a local SQLite file and may be reset at any time\n"
-        "- Because the demo may be hosted publicly, anything you type could be seen by others — "
-        "use made-up values only"
+        "- No accounts, analytics or advertising\n"
+        "- Data is in a local SQLite file that may be reset at any time\n"
+        "- Listings are visible to everyone who uses the app, so keep entries generic"
     )
     render_footer()
 

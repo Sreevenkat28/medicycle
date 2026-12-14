@@ -7,18 +7,18 @@ def show():
     st.title("Terms / Disclaimer (draft only)")
     st.warning("Draft wording for a prototype. It has not been reviewed by a legal professional.")
     st.markdown(
-        "1. MediCycle is an educational software prototype using fictional data.\n"
-        "2. MediCycle is not a pharmacy, clinic, prescriber, dispensing service, medicine safety "
-        "evaluator, or authority on whether a medicine may be donated or redistributed.\n"
-        "3. Nothing on this site is medical, pharmaceutical or legal advice.\n"
-        "4. A form submission is never acceptance of a medicine and never permission to transfer, "
-        "collect, store, ship or dispense one.\n"
-        "5. Directory entries are fictional and are not verified organizations.\n"
-        "6. Do not enter real medicine, patient, prescription, contact or personal information."
+        "1. MediCycle is a prototype coordination tool. Organizations shown are fictional samples.\n"
+        "2. MediCycle is not a pharmacy, clinic, prescriber, dispensing service, or authority on whether "
+        "a medicine may be donated or redistributed.\n"
+        "3. Nothing here is medical, pharmaceutical or legal advice.\n"
+        "4. Registering or offering a medicine is never acceptance, and never permission to hand over, "
+        "collect, store, ship or dispense it. Only the receiving organization decides.\n"
+        "5. MediCycle never takes custody of medicine. Any handover happens outside MediCycle.\n"
+        "6. You must follow all laws that apply to you and to the organization.\n"
+        "7. Do not enter personal information."
     )
     st.page_link("pages/privacy.py", label="Privacy notice (prototype)", icon=":material/lock:")
-    st.divider()
-    st.caption("MediCycle prototype • Fictional data only")
+    render_footer()
 
 
 show()

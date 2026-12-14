@@ -4,146 +4,149 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from data import repository
+from services import ngo_service
+from services.expiry import months_from_now
+from tests.helpers import org_id, register
 
 ROOT = Path(__file__).resolve().parent.parent
-
-PAGES = [
-    "pages/home.py", "pages/about.py", "pages/how_it_works.py", "pages/directory.py",
-    "pages/safety_disposal.py", "pages/demo_inquiry.py", "pages/demo_dashboard.py",
-    "pages/demo_review_queue.py", "pages/demo_status_history.py", "pages/help_faq.py",
-    "pages/privacy.py", "pages/terms.py",
-]
+PAGES = ["home", "how_it_works", "donate", "my_donation", "ngo_directory", "requests_board",
+         "availability", "expiry_tracker", "ngo_workspace", "about", "safety_disposal",
+         "help_faq", "privacy", "terms"]
 
 
-def app():
-    return AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
-
-
-def open_page(path):
-    at = app()
-    at.switch_page(path).run()
+def open_page(name, seed=False, monkeypatch=None):
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    at.switch_page(f"pages/{name}.py").run()
     assert not at.exception, at.exception
     return at
 
 
-def texts(elements):
+def text(elements):
     return " ".join(e.value for e in elements)
 
 
-@pytest.mark.parametrize("path", PAGES)
-def test_every_page_renders_with_demo_banner(path):  # T-001, FR-001/002
-    at = open_page(path)
-    assert "DEMO ONLY" in texts(at.warning)
+@pytest.mark.parametrize("name", PAGES)
+def test_pages_render_empty(name):
+    at = open_page(name)
+    assert "PROTOTYPE" in text(at.warning) and len(at.title) == 1
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_pages_render_with_sample_data(name, monkeypatch):
+    monkeypatch.setenv("MEDICYCLE_SEED_SAMPLES", "true")
+    at = open_page(name)
     assert len(at.title) == 1
 
 
-def test_directory_shows_only_fictional_entries():  # T-002
-    at = open_page("pages/directory.py")
-    assert "FICTIONAL SAMPLE" in texts(at.error)
-    assert len(at.error) == len(repository.list_programs())
+def fill_donation(at, name="Paracetamol", expiry=None, decl=True):
+    at.text_input(key="donate_medicine").set_value(name)
+    at.text_input(key="donate_expiry").set_value(expiry or months_from_now(12))
+    at.number_input(key="donate_quantity").set_value(3)
+    for k in ("sealed", "room_temp", "not_controlled", "not_recalled"):
+        at.checkbox(key=f"donate_decl_{k}").set_value(decl)
+    at.button(key="FormSubmitter:donate_form-Register donation").click().run()
 
 
-def test_directory_search_match_and_empty_state():  # T-003/T-004
-    at = open_page("pages/directory.py")
-    at.text_input(key="directory_search").set_value("program a").run()
-    assert len(at.error) == 1
-    at.text_input(key="directory_search").set_value("zzz-no-match").run()
-    assert "No sample programs match" in texts(at.info)
+def test_donate_success_shows_codes_and_saves():
+    at = open_page("donate")
+    fill_donation(at)
+    assert "Donation registered" in text(at.success)
+    assert "Manage code" in at.code[0].value
+    rows = repository.list_donations()
+    assert len(rows) == 1 and rows[0]["quantity"] == 3 and rows[0]["status"] == "LISTED"
 
 
-def test_directory_area_filter_and_clear():
-    at = open_page("pages/directory.py")
-    programs = repository.list_programs()
-    area = at.selectbox(key="directory_area").options[1]
-    expected = sum(p["service_area"] == area for p in programs)
-    at.selectbox(key="directory_area").select(area).run()
-    assert len(at.error) == expected < len(programs)
-    at.button[0].click().run()
-    assert len(at.error) == len(programs)
+def test_donate_without_declarations_rejected():
+    at = open_page("donate")
+    fill_donation(at, decl=False)
+    assert "Please confirm" in text(at.error)
+    assert repository.list_donations() == []
 
 
-def fill_form(at, label="Fictional sample X", expiry="2030-06", ack=True):
-    at.text_input(key="inquiry_sample_label").set_value(label)
-    at.text_input(key="inquiry_expiry").set_value(expiry)
-    at.checkbox(key="inquiry_ack").set_value(ack)
-    at.button[0].click().run()
+def test_donate_expired_rejected():
+    at = open_page("donate")
+    fill_donation(at, expiry="2020-01")
+    assert "past its expiry" in text(at.error)
 
 
-def test_empty_inquiry_shows_errors_and_creates_nothing():  # T-005
-    at = open_page("pages/demo_inquiry.py")
-    at.button[0].click().run()
-    assert len(at.error) >= 3
-    assert repository.list_demo_inquiries() == []
+def test_donate_with_offer_to_org():
+    at = open_page("donate")
+    at.selectbox(key="donate_org").select(org_id())
+    fill_donation(at)
+    assert repository.list_donations()[0]["status"] == "PENDING"
 
 
-def test_inquiry_without_ack_rejected():  # T-006
-    at = open_page("pages/demo_inquiry.py")
-    fill_form(at, ack=False)
-    assert "Confirm that all entered information is fictional." in texts(at.error)
-    assert repository.list_demo_inquiries() == []
-
-
-def test_valid_inquiry_shows_reference_and_not_accepted_notice():  # T-007
-    at = open_page("pages/demo_inquiry.py")
-    fill_form(at)
+def test_my_donation_lookup_offer_and_withdraw():
+    res = register()
+    at = open_page("my_donation")
+    at.text_input(key="mydon_ref_input").set_value(res["reference_code"])
+    at.text_input(key="mydon_code_input").set_value(res["manage_code"])
+    at.button(key="FormSubmitter:lookup_form-Find my donation").click().run()
     assert not at.exception
-    assert "Reference: DEMO-" in texts(at.success)
-    assert "No medicine has been accepted" in texts(at.warning)
-    assert len(repository.list_demo_inquiries()) == 1
+    assert "LISTED" in " ".join(m.value for m in at.markdown)
+    at.button(key="mydon_offer").click().run()
+    assert "Offered to" in text(at.success)
+    assert repository.get_donation_by_reference(res["reference_code"])["status"] == "PENDING"
+    at.button(key="mydon_withdraw").click().run()
+    assert repository.get_donation_by_reference(res["reference_code"])["status"] == "WITHDRAWN"
 
 
-def test_invalid_expiry_in_form():  # T-008
-    at = open_page("pages/demo_inquiry.py")
-    fill_form(at, expiry="2030-99")
-    assert "YYYY-MM" in texts(at.error)
-    assert repository.list_demo_inquiries() == []
+def test_my_donation_wrong_code():
+    res = register()
+    at = open_page("my_donation")
+    at.text_input(key="mydon_ref_input").set_value(res["reference_code"])
+    at.text_input(key="mydon_code_input").set_value("bad")
+    at.button(key="FormSubmitter:lookup_form-Find my donation").click().run()
+    assert "do not match" in text(at.error)
 
 
-def test_dashboard_counts_follow_data():
-    at = open_page("pages/demo_dashboard.py")
-    assert "No demo inquiries" in texts(at.info)
-    from services.inquiry_service import submit_demo_inquiry
-    submit_demo_inquiry("Fictional s", "Sample Community Program A", "1–5 (demo)",
-                        "2030-06", "Fictional unopened example", True)
-    at = open_page("pages/demo_dashboard.py")
-    values = {m.label: m.value for m in at.metric}
-    assert values["Total demo inquiries"] == "1" and values["Pending demo review"] == "1"
-    assert values["Declined demo records"] == "0"
+def test_workspace_accept_and_complete():
+    res = register(organization_id=org_id())
+    d = repository.get_donation_by_reference(res["reference_code"])
+    at = open_page("ngo_workspace")
+    at.selectbox(key="ngo_org").select(org_id()).run()
+    at.button(key=f"ngo_accept_{d['id']}").click().run()
+    assert "ACCEPTED" in text(at.success)
+    at.button(key=f"ngo_complete_{d['id']}").click().run()
+    assert repository.get_donation(d["id"])["status"] == "COMPLETED"
 
 
-def test_review_queue_empty_state():
-    at = open_page("pages/demo_review_queue.py")
-    assert "No demo records" in texts(at.info)
+def test_workspace_post_request():
+    at = open_page("ngo_workspace")
+    at.selectbox(key="ngo_org").select(org_id()).run()
+    at.text_input(key="ngo_req_med").set_value("Oral rehydration salts")
+    at.button(key="FormSubmitter:ngo_request_form-Post request").click().run()
+    assert "Request posted." in text(at.success)
+    assert repository.list_requests("OPEN", org_id())[0]["medicine_name"] == "Oral rehydration salts"
 
 
-def test_review_queue_status_change_updates_history():  # T-009
-    from services.inquiry_service import submit_demo_inquiry
-    submit_demo_inquiry("Fictional s", "Sample Community Program A", "1–5 (demo)",
-                        "2030-06", "Fictional unopened example", True)
-    at = open_page("pages/demo_review_queue.py")
-    assert "DEMO ADMIN SCREEN" in texts(at.error)
-    inquiry_id = repository.list_demo_inquiries()[0]["id"]
-    at.selectbox(key=f"queue_new_status_{inquiry_id}").select("UNDER_REVIEW")
-    at.button(key=f"queue_update_{inquiry_id}").click().run()
+def test_requests_board_offer_prefills_donate_form():
+    rid = ngo_service.create_request(org_id(), "Cetirizine", 10, "High")["request_id"]
+    at = open_page("requests_board")
+    at.button(key=f"req_offer_{rid}").click().run()
     assert not at.exception
-    assert "Demo status updated to UNDER REVIEW" in texts(at.success)
-    assert repository.get_demo_inquiry(inquiry_id)["status"] == "UNDER_REVIEW"
-    assert len(repository.list_status_events(inquiry_id)) == 2
+    assert at.title[0].value == "Register a Donation"
+    # AppTest does not keep a script-driven switch_page across reruns; a browser does.
+    at.switch_page("pages/donate.py").run()
+    assert at.text_input(key="donate_medicine").value == "Cetirizine"
+    assert "Cetirizine" in text(at.info)
+    fill_donation(at, name="Cetirizine")
+    d = repository.list_donations()[0]
+    assert d["status"] == "PENDING" and d["request_id"] == rid
 
 
-def test_closed_record_has_no_status_controls():
-    from services.inquiry_service import submit_demo_inquiry
-    from services.review_service import change_status
-    submit_demo_inquiry("Fictional s", "Sample Community Program A", "1–5 (demo)",
-                        "2030-06", "Fictional unopened example", True)
-    inquiry_id = repository.list_demo_inquiries()[0]["id"]
-    change_status(inquiry_id, "CLOSED", "x")
-    at = open_page("pages/demo_review_queue.py")
-    assert "CLOSED" in texts(at.info)
-    assert len(at.button) == 0
+def test_directory_nearest_first_and_empty_state():
+    at = open_page("ngo_directory")
+    at.selectbox(key="dir_city").select("Chennai").run()
+    assert at.subheader[0].value == "Sample Seva Collective"
+    at.text_input(key="dir_search").set_value("zzz").run()
+    assert "No organizations match" in text(at.info)
 
 
-def test_entry_point_seeds_samples_when_enabled(monkeypatch):
-    monkeypatch.setenv("MEDICYCLE_SEED_SAMPLES", "true")
-    at = open_page("pages/demo_dashboard.py")
-    assert {m.label: m.value for m in at.metric}["Total demo inquiries"] == "3"
+def test_availability_filters():
+    register(city="Chennai")
+    register(city="Hyderabad")
+    at = open_page("availability")
+    assert {m.label: m.value for m in at.metric}["Listings"] == "2"
+    at.selectbox(key="avail_city").select("Chennai").run()
+    assert "1 listing(s)." in " ".join(m.value for m in at.markdown)

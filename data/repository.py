@@ -1,124 +1,190 @@
-"""Parameterized SQL only. Callers must validate input first."""
+"""Parameterized SQL only. Business rules live in services/."""
 from data.database import get_connection
-from services.workflow import TRANSITIONS
+from services.workflow import DONATION_TRANSITIONS, REQUEST_STATUSES
 
-INQUIRY_COLUMNS = (
-    "id, reference_code, sample_label, program_name, quantity_band, "
-    "expiry_month, packaging_note, status, created_at"
+DONATION_COLUMNS = (
+    "id, reference_code, medicine_name, strength, dosage_form, quantity, city, expiry_month, "
+    "status, organization_id, request_id, created_at, updated_at"
 )
 
 
-def list_programs():
+# ---- organizations -------------------------------------------------------
+def list_organizations():
     with get_connection() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, name, description, service_area, verification_label, last_reviewed
-            FROM demo_programs WHERE is_demo = 1 ORDER BY name
-            """
-        ).fetchall()
+        rows = conn.execute("SELECT * FROM organizations WHERE is_demo = 1 ORDER BY name").fetchall()
     return [dict(r) for r in rows]
 
 
-def create_demo_inquiry(record):
+def get_organization(org_id):
     with get_connection() as conn:
-        cursor = conn.execute(
-            """
-            INSERT INTO demo_inquiries (
-                reference_code, sample_label, program_name,
-                quantity_band, expiry_month, packaging_note,
-                status, created_at, is_demo
-            ) VALUES (?, ?, ?, ?, ?, ?, 'NEW', ?, 1)
-            """,
-            (
-                record["reference_code"],
-                record["sample_label"],
-                record["program_name"],
-                record["quantity_band"],
-                record["expiry_month"],
-                record["packaging_note"],
-                record["created_at"],
-            ),
-        )
-        inquiry_id = cursor.lastrowid
-        conn.execute(
-            """
-            INSERT INTO demo_status_events (
-                inquiry_id, old_status, new_status, actor_label, note, created_at
-            ) VALUES (?, NULL, 'NEW', 'DEMO_SYSTEM', 'Demo inquiry created', ?)
-            """,
-            (inquiry_id, record["created_at"]),
-        )
-    return inquiry_id
+        row = conn.execute("SELECT * FROM organizations WHERE id = ?", (org_id,)).fetchone()
+    return dict(row) if row else None
 
 
-def list_demo_inquiries(status=None):
-    query = f"SELECT {INQUIRY_COLUMNS} FROM demo_inquiries WHERE is_demo = 1"
-    params = ()
+# ---- requests --------------------------------------------------------------
+def create_request(org_id, medicine_name, quantity_needed, urgency, note, created_at):
+    with get_connection() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO donation_requests
+                (organization_id, medicine_name, quantity_needed, urgency, note, status, created_at)
+            VALUES (?, ?, ?, ?, ?, 'OPEN', ?)
+            """,
+            (org_id, medicine_name, quantity_needed, urgency, note, created_at),
+        )
+        return cur.lastrowid
+
+
+def list_requests(status=None, org_id=None):
+    query = """
+        SELECT r.*, o.name AS organization_name, o.city AS organization_city
+        FROM donation_requests r JOIN organizations o ON o.id = r.organization_id
+        WHERE 1 = 1
+    """
+    params = []
     if status:
-        query += " AND status = ?"
-        params = (status,)
-    query += " ORDER BY id DESC"
+        query += " AND r.status = ?"
+        params.append(status)
+    if org_id is not None:
+        query += " AND r.organization_id = ?"
+        params.append(org_id)
+    query += " ORDER BY CASE r.urgency WHEN 'High' THEN 0 WHEN 'Normal' THEN 1 ELSE 2 END, r.id DESC"
     with get_connection() as conn:
         rows = conn.execute(query, params).fetchall()
     return [dict(r) for r in rows]
 
 
-def get_demo_inquiry(inquiry_id):
+def get_request(request_id):
     with get_connection() as conn:
         row = conn.execute(
-            f"SELECT {INQUIRY_COLUMNS} FROM demo_inquiries WHERE id = ? AND is_demo = 1",
-            (inquiry_id,),
+            """
+            SELECT r.*, o.name AS organization_name FROM donation_requests r
+            JOIN organizations o ON o.id = r.organization_id WHERE r.id = ?
+            """,
+            (request_id,),
         ).fetchone()
     return dict(row) if row else None
+
+
+def set_request_status(request_id, org_id, status):
+    if status not in REQUEST_STATUSES:
+        raise ValueError("Unsupported request status.")
+    with get_connection() as conn:
+        cur = conn.execute(
+            "UPDATE donation_requests SET status = ? WHERE id = ? AND organization_id = ?",
+            (status, request_id, org_id),
+        )
+        if cur.rowcount == 0:
+            raise ValueError("Request not found for this organization.")
+
+
+# ---- donations --------------------------------------------------------------
+def create_donation(record):
+    """Insert a LISTED donation plus its first event. Returns the new id."""
+    with get_connection() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO donations (reference_code, manage_hash, medicine_name, strength, dosage_form,
+                                   quantity, city, expiry_month, status, created_at, updated_at, is_demo)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'LISTED', ?, ?, 1)
+            """,
+            (record["reference_code"], record["manage_hash"], record["medicine_name"],
+             record["strength"], record["dosage_form"], record["quantity"], record["city"],
+             record["expiry_month"], record["created_at"], record["created_at"]),
+        )
+        donation_id = cur.lastrowid
+        conn.execute(
+            """
+            INSERT INTO donation_events (donation_id, old_status, new_status, actor_label, note, created_at)
+            VALUES (?, NULL, 'LISTED', 'DONOR', 'Donation registered', ?)
+            """,
+            (donation_id, record["created_at"]),
+        )
+    return donation_id
+
+
+def get_donation(donation_id):
+    with get_connection() as conn:
+        row = conn.execute(f"SELECT {DONATION_COLUMNS} FROM donations WHERE id = ?", (donation_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def get_donation_by_reference(reference_code):
+    """Includes manage_hash — for the service layer's code check only; never show it."""
+    with get_connection() as conn:
+        row = conn.execute(
+            f"SELECT {DONATION_COLUMNS}, manage_hash FROM donations WHERE reference_code = ?",
+            (reference_code,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def list_donations(statuses=None, city=None, org_id=None):
+    query = f"""
+        SELECT d.id, d.reference_code, d.medicine_name, d.strength, d.dosage_form, d.quantity,
+               d.city, d.expiry_month, d.status, d.organization_id, d.request_id,
+               d.created_at, d.updated_at, o.name AS organization_name
+        FROM donations d LEFT JOIN organizations o ON o.id = d.organization_id
+        WHERE d.is_demo = 1
+    """
+    params = []
+    if statuses:
+        query += " AND d.status IN (%s)" % ",".join("?" * len(statuses))
+        params.extend(statuses)
+    if city:
+        query += " AND d.city = ?"
+        params.append(city)
+    if org_id is not None:
+        query += " AND d.organization_id = ?"
+        params.append(org_id)
+    query += " ORDER BY d.expiry_month ASC, d.id DESC"
+    with get_connection() as conn:
+        rows = conn.execute(query, params).fetchall()
+    return [dict(r) for r in rows]
+
+
+def transition_donation(donation_id, new_status, actor_label, note, when,
+                        organization_id=None, request_id=None, clear_assignment=False):
+    """Atomically move a donation to `new_status` if the workflow allows it."""
+    with get_connection() as conn:
+        row = conn.execute("SELECT status FROM donations WHERE id = ?", (donation_id,)).fetchone()
+        if row is None:
+            raise ValueError("Donation not found.")
+        old = row["status"]
+        if new_status not in DONATION_TRANSITIONS.get(old, set()):
+            raise ValueError(f"That change is not allowed from {old.replace('_', ' ')}.")
+        sets, params = ["status = ?", "updated_at = ?"], [new_status, when]
+        if clear_assignment:
+            sets += ["organization_id = NULL", "request_id = NULL"]
+        if organization_id is not None:
+            sets += ["organization_id = ?", "request_id = ?"]
+            params += [organization_id, request_id]
+        params.append(donation_id)
+        conn.execute(f"UPDATE donations SET {', '.join(sets)} WHERE id = ?", params)
+        conn.execute(
+            """
+            INSERT INTO donation_events (donation_id, old_status, new_status, actor_label, note, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (donation_id, old, new_status, actor_label, note, when),
+        )
+
+
+def list_donation_events(donation_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT old_status, new_status, actor_label, note, created_at
+            FROM donation_events WHERE donation_id = ? ORDER BY id DESC
+            """,
+            (donation_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def count_by_status():
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT status, COUNT(*) AS n FROM demo_inquiries WHERE is_demo = 1 GROUP BY status"
+            "SELECT status, COUNT(*) AS n FROM donations WHERE is_demo = 1 GROUP BY status"
         ).fetchall()
     return {r["status"]: r["n"] for r in rows}
-
-
-def list_status_events(inquiry_id=None):
-    query = """
-        SELECT e.id, e.inquiry_id, i.reference_code, e.old_status, e.new_status,
-               e.actor_label, e.note, e.created_at
-        FROM demo_status_events e
-        JOIN demo_inquiries i ON i.id = e.inquiry_id
-    """
-    params = ()
-    if inquiry_id is not None:
-        query += " WHERE e.inquiry_id = ?"
-        params = (inquiry_id,)
-    query += " ORDER BY e.id DESC"
-    with get_connection() as conn:
-        rows = conn.execute(query, params).fetchall()
-    return [dict(r) for r in rows]
-
-
-def update_demo_status(inquiry_id, new_status, actor_label, note, created_at):
-    if new_status not in TRANSITIONS or new_status == "NEW":
-        raise ValueError("Unsupported demo status.")
-    with get_connection() as conn:
-        row = conn.execute(
-            "SELECT status FROM demo_inquiries WHERE id = ? AND is_demo = 1",
-            (inquiry_id,),
-        ).fetchone()
-        if row is None:
-            raise ValueError("Demo inquiry not found.")
-        old_status = row["status"]
-        if new_status not in TRANSITIONS.get(old_status, set()):
-            raise ValueError("That status transition is not allowed.")
-        conn.execute(
-            "UPDATE demo_inquiries SET status = ? WHERE id = ?",
-            (new_status, inquiry_id),
-        )
-        conn.execute(
-            """
-            INSERT INTO demo_status_events (
-                inquiry_id, old_status, new_status, actor_label, note, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (inquiry_id, old_status, new_status, actor_label, note, created_at),
-        )

@@ -3,24 +3,28 @@ from components.common import render_demo_banner, render_footer
 
 FAQ = [
     ("What is MediCycle?",
-     "A proposed information and coordination concept for finding authorized medicine "
-     "take-back or donation programs. This prototype uses fictional data only."),
-    ("What does submitting an inquiry mean?",
-     "In this prototype, nothing beyond creating a fictional demo record. An inquiry is "
-     "never a donation, acceptance, eligibility decision, or permission to transfer medicine."),
-    ("Why might a program not accept some medicines?",
-     "Programs set their own rules, which can depend on the medicine, its condition, and "
-     "local law. MediCycle does not decide this and does not imply one universal rule."),
-    ("Why do organizations have different rules?",
-     "Each authorized organization operates under its own legal, safety and operational "
-     "requirements. Always follow the program's own published instructions."),
-    ("How do I find official disposal information?",
-     "Use your local government's official take-back or disposal guidance, or ask the "
-     "pharmacy that dispensed the medicine. See the Safety & Disposal page."),
-    ("How do I report incorrect directory information?",
-     "In this prototype every entry is fictional. For a real release, a reporting route "
-     "would be defined with the operational owner (decision D-08, still TBD). For now, "
-     "open an issue on the project's GitHub repository."),
+     "A coordination tool that helps people with unused, unopened medicines find organizations that "
+     "may be able to use them, and helps organizations say what they need."),
+    ("Does registering a donation mean it is accepted?",
+     "No. Registering lists the item. Offering asks a specific organization. Only that organization "
+     "can accept, and it arranges any handover itself."),
+    ("Why are there four confirmations on the form?",
+     "They screen out items organizations generally cannot take: opened or damaged packs, items "
+     "needing refrigeration, controlled substances and recalled products. They are your declarations, "
+     "not a safety check by MediCycle."),
+    ("Why was my item rejected for being expired?",
+     "Items past the expiry month printed on the pack cannot be listed. Items that expire later are "
+     "removed automatically when their month passes."),
+    ("Why can't an organization see my details?",
+     "MediCycle collects no personal information in this prototype. A real release would need an "
+     "approved, privacy-reviewed way to arrange handover (decisions D-03 and D-06)."),
+    ("I lost my manage code.",
+     "It is stored only as a hash, so it cannot be recovered. In the prototype, list the item again. "
+     "A real release would use proper accounts."),
+    ("Are the organizations real?",
+     "No. Every organization here is a fictional sample and is labelled not verified."),
+    ("How do I report a problem?",
+     "Open an issue on the project's GitHub repository."),
 ]
 
 

@@ -1,56 +1,73 @@
+from datetime import date
+
 import pytest
 
-from services.validation import validate_demo_inquiry
+from services.validation import DECLARATIONS, validate_donation, validate_request
 
-VALID = ("Fictional sample X", "Sample Community Program A", "1–5 (demo)",
-         "2030-06", "Fictional unopened example", True)
-
-
-def check(**overrides):
-    names = ["sample_label", "program_name", "quantity_band", "expiry_month",
-             "packaging_note", "fictional_acknowledged"]
-    args = dict(zip(names, VALID))
-    args.update(overrides)
-    return validate_demo_inquiry(**args)
+TODAY = date(2026, 12, 14)
+OK = {k: True for k in DECLARATIONS}
 
 
-def test_valid_inquiry_has_no_errors():
+def check(**kw):
+    args = dict(medicine_name="Paracetamol", strength="500 mg", dosage_form="Tablet", quantity=5,
+                city="Hyderabad", expiry_month="2027-08", declarations=OK, today=TODAY)
+    args.update(kw)
+    return validate_donation(**args)
+
+
+def test_valid_donation():
     assert check() == []
 
 
-@pytest.mark.parametrize("label", ["", "   ", None])
-def test_missing_label_is_rejected(label):
-    assert "Enter a fictional sample label." in check(sample_label=label)
+def test_strength_optional():
+    assert check(strength="") == []
 
 
-def test_acknowledgement_is_required():
-    assert "Confirm that all entered information is fictional." in check(fictional_acknowledged=False)
+@pytest.mark.parametrize("name", ["", "  ", None])
+def test_name_required(name):
+    assert "Enter the medicine name." in check(medicine_name=name)
 
 
-@pytest.mark.parametrize("expiry", ["2030-13", "2030-00", "30-06", "2030/06", "", "June 2030", "2030-6"])
-def test_bad_expiry_rejected(expiry):
-    assert "Enter the expiry month in YYYY-MM format." in check(expiry_month=expiry)
+@pytest.mark.parametrize("qty", [0, -1, 10001, 2.5, "3", True])
+def test_bad_quantity(qty):
+    assert any("Quantity" in e for e in check(quantity=qty))
 
 
-def test_expiry_whitespace_is_trimmed():
-    assert check(expiry_month=" 2030-06 ") == []
+@pytest.mark.parametrize("exp", ["2027-13", "27-08", "2027/08", "", "Aug 2027"])
+def test_bad_expiry_format(exp):
+    assert "Enter the expiry month in YYYY-MM format." in check(expiry_month=exp)
 
 
-def test_bad_quantity_and_packaging_rejected():
-    errors = check(quantity_band="500", packaging_note="anything")
-    assert "Choose a valid demo quantity band." in errors
-    assert "Choose a valid demo packaging description." in errors
+def test_expired_item_rejected():
+    assert any("past its expiry" in e for e in check(expiry_month="2026-11"))
 
 
-def test_unknown_program_rejected_when_list_given():
-    errors = check(program_name="Real Pharmacy", valid_program_names={"Sample Community Program A"})
-    assert "That program is not available. Please choose from the list." in errors
+def test_current_month_allowed():
+    assert check(expiry_month="2026-12") == []
 
 
-@pytest.mark.parametrize("label", ["call me jo@example.com", "555 123 4567", "+1 (555) 123-4567"])
-def test_personal_looking_labels_rejected(label):
-    assert any("contact details" in e for e in check(sample_label=label))
+def test_far_future_rejected():
+    assert any("too far ahead" in e for e in check(expiry_month="2060-01"))
 
 
-def test_overlong_label_rejected():
-    assert any("under 60" in e for e in check(sample_label="x" * 61))
+@pytest.mark.parametrize("key", list(DECLARATIONS))
+def test_each_declaration_required(key):
+    decl = dict(OK, **{key: False})
+    assert any(DECLARATIONS[key] in e for e in check(declarations=decl))
+
+
+def test_bad_city_and_form():
+    errors = check(city="Atlantis", dosage_form="Injection")
+    assert "Choose a city from the list." in errors
+    assert "Choose a valid form from the list." in errors
+
+
+@pytest.mark.parametrize("name", ["Paracetamol call 98765 43210", "mail me a@b.com"])
+def test_contact_details_rejected(name):
+    assert any("contact details" in e for e in check(medicine_name=name))
+
+
+def test_request_validation():
+    assert validate_request("ORS", 10, "High", "") == []
+    errs = validate_request("", 0, "Critical", "x" * 200)
+    assert len(errs) == 4
