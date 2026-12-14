@@ -10,7 +10,7 @@ OK = {k: True for k in DECLARATIONS}
 
 def check(**kw):
     args = dict(medicine_name="Paracetamol", strength="500 mg", dosage_form="Tablet", quantity=5,
-                city="Hyderabad", expiry_month="2027-08", declarations=OK, today=TODAY)
+                city="Hyderabad, India", expiry_month="2027-08", declarations=OK, today=TODAY)
     args.update(kw)
     return validate_donation(**args)
 

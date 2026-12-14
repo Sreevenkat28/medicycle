@@ -50,7 +50,7 @@ def meets_min_months(expiry_month, min_months, today=None):
 
 
 def months_from_now(n, today=None):
-    """'YYYY-MM' string n months ahead of today (used for seed data)."""
+    """'YYYY-MM' string n months ahead of today (handy for tests)."""
     d = add_months(today or date.today(), n)
     return f"{d.year:04d}-{d.month:02d}"
 

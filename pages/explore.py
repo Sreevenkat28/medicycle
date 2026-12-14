@@ -5,7 +5,8 @@ from components.nav import prepare_donate
 from data.repository import list_donations, list_organizations, list_requests
 from services.availability import summarize
 from services.expiry import BANDS, band
-from services.geo import CITIES, CITY_NAMES, distance_km, sort_by_distance
+from components.nav import goto
+from services.geo import CITIES, CITY_NAMES, DEFAULT_CITY, distance_km, sort_by_distance
 from services.workflow import ACTIVE_STATUSES, URGENCIES, status_label
 
 ALL = "All"
@@ -28,36 +29,34 @@ def _table(donations, include_org=False):
     st.dataframe(rows, width="stretch", hide_index=True)
 
 
+KINDS = {"Everything": None, "Accepts donations": "donate", "Safe disposal": "dispose", "On MediCycle": "member"}
+
+
 def organizations_tab(open_counts):
-    a, b, c = st.columns([1, 1.4, 1.2])
-    city = a.selectbox("Your city", CITY_NAMES, key="org_city")
-    query = b.text_input("Search", key="org_search", placeholder="Name or area")
-    max_km = c.slider("Within (km)", 5, 2000, 2000, key="org_km")
+    a, b, c = st.columns([1.2, 1.4, 1.4])
+    st.session_state.setdefault("org_city", DEFAULT_CITY)
+    city = a.selectbox("Your city", CITY_NAMES, key="org_city", help="Type to search.")
+    query = b.text_input("Search", key="org_search", placeholder="Name, country or what they accept")
+    kind = c.radio("Show", list(KINDS), key="org_kind", horizontal=True)
+    want = KINDS[kind]
     orgs = [o for o in sort_by_distance(list_organizations(), city)
-            if o["distance_km"] <= max_km
-            and (not query.strip() or query.strip().lower() in f"{o['name']} {o['area']} {o['city']}".lower())]
-    st.caption(f"{len(orgs)} organization(s), nearest first. All are fictional samples.")
+            if (want is None or (o["source"] == "member" if want == "member" else o["kind"] == want))
+            and (not query.strip() or query.strip().lower()
+                 in f"{o['name']} {o['region']} {o['country']} {o['accepts']}".lower())]
+    st.caption(f"{len(orgs)} result(s). Programs that serve your whole country come first, then the nearest. "
+               "Public programs are listed from their own published information — MediCycle isn't affiliated.")
     if not orgs:
-        st.info("No organizations match. Clear the search or widen the distance.")
+        st.info("Nothing matches. Clear the search or choose Everything.")
     for row_start in range(0, len(orgs), 3):
         cols = st.columns(3)
         for col, o in zip(cols, orgs[row_start:row_start + 3]):
-            with col.container(border=True):
-                ui.card_title(o["name"], f"{o['area']}, {o['city']}")
-                ui.chips(ui.chip(f"{o['distance_km']:g} km", "teal"),
-                         ui.chip(_plural(open_counts.get(o["id"], 0), "open request"), "dark"),
-                         ui.chip("Sample · not verified", "warn"))
-                ui.card_body(o["description"])
-                with st.expander("What they accept"):
-                    st.write(o["accepts"])
-                    st.caption(f"Needs at least {o['min_months_to_expiry']} months before expiry (sample rule). "
-                               f"Last reviewed {o['last_reviewed']} (fictional). No real contact details.")
-                st.button("Donate to them", key=f"org_donate_{o['id']}", width="stretch",
-                          on_click=prepare_donate, kwargs={"org_id": o["id"], "city": city})
+            with col:
+                ui.org_card(o, key=f"org_donate_{o['id']}", city=city, open_requests=open_counts.get(o["id"], 0))
 
 
 def needs_tab():
     a, b, c = st.columns([1, 1.4, 1.2])
+    st.session_state.setdefault("req_city", DEFAULT_CITY)
     city = a.selectbox("Your city", CITY_NAMES, key="req_city")
     query = b.text_input("Search", key="req_search", placeholder="Medicine or organization")
     urgency = c.multiselect("Urgency", URGENCIES, default=URGENCIES, key="req_urgency")
@@ -74,7 +73,9 @@ def needs_tab():
     rows.sort(key=lambda r: (URGENCIES[::-1].index(r["urgency"]), r["km"]))
     st.caption(f"{len(rows)} open request(s), most urgent and nearest first.")
     if not rows:
-        st.info("No open requests match your filters.")
+        st.info("No open requests right now. Requests come from organizations that have joined MediCycle.")
+        st.button("Run an organization? Join MediCycle", key="req_join", on_click=goto,
+                  args=("pages/workspace.py",))
     for row_start in range(0, len(rows), 3):
         cols = st.columns(3)
         for col, r in zip(cols, rows[row_start:row_start + 3]):
@@ -82,7 +83,7 @@ def needs_tab():
                 ui.card_title(r["medicine_name"], f"{r['organization_name']} · {r['organization_city']}")
                 ui.chips(ui.chip(f"{r['quantity_needed']} needed", "dark"),
                          ui.chip(f"{r['urgency']} urgency", URGENCY_CHIP[r["urgency"]]),
-                         ui.chip(f"{r['km']:g} km", "teal"))
+                         ui.chip(f"{r['km']:,.0f} km", "teal"))
                 if r["note"]:
                     ui.card_body(r["note"])
                 st.button("I have this", key=f"req_offer_{r['id']}", type="primary", width="stretch",
@@ -142,11 +143,12 @@ def expiry_tab():
 def show():
     ui.strip()
     ui.hero("Explore", "See what's out there.",
-            "Organizations near you, what they need, and every medicine waiting for a home.", small=True)
+            "Real donation and take-back programs around the world, what organizations need, "
+            "and every medicine waiting for a home.", small=True)
     open_counts = {}
     for r in list_requests("OPEN"):
         open_counts[r["organization_id"]] = open_counts.get(r["organization_id"], 0) + 1
-    t1, t2, t3, t4 = st.tabs(["Organizations", "Needs", "Availability", "Expiry tracker"])
+    t1, t2, t3, t4 = st.tabs(["Programs & organizations", "Needs", "Availability", "Expiry tracker"])
     with t1:
         organizations_tab(open_counts)
     with t2:

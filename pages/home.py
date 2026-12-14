@@ -1,56 +1,58 @@
 import streamlit as st
 
-from components import ui
-from components.nav import goto, prepare_donate
+from components import story, ui
+from components.nav import goto
 from data.repository import list_donations, list_organizations, list_requests
 from services.availability import summarize
 from services.expiry import days_left
-from services.geo import CITY_NAMES, sort_by_distance
+from services.geo import CITY_NAMES, COUNTRIES, DEFAULT_CITY, country_of, sort_by_distance
 
 
 def show():
     ui.strip()
-    ui.hero("MediCycle", "Give unused medicine a second life.",
-            "Connect sealed, unopened medicines with charitable organizations that can put them to use — "
-            "in a few taps.")
-    _, a, b, _ = st.columns([1.4, 1, 1, 1.4])
-    a.button("Donate a medicine", type="primary", key="home_cta_donate", width="stretch",
+    orgs = list_organizations()
+    directory = [o for o in orgs if o["source"] == "directory"]
+    story.render(len(directory))
+
+    _, a, b, _ = st.columns([0.9, 1, 1, 0.9])
+    a.button("Fill out a donation card", type="primary", key="home_cta_donate", width="stretch",
              on_click=goto, args=("pages/donate.py",))
-    b.button("See what's needed", key="home_cta_explore", width="stretch",
+    b.button("Find programs near you", key="home_cta_explore", width="stretch",
              on_click=goto, args=("pages/explore.py",))
 
     listed = list_donations(["LISTED"])
     stats = summarize(listed, list_requests("OPEN"))
     st.write("")
     ui.tiles([
-        (stats["listings"], "medicines available now", True),
-        (stats["units"], "packs ready to find a home", False),
-        (len(list_organizations()), "organizations in the network", False),
-        (stats["open_requests"], "open requests from organizations", False),
+        (stats["listings"], "medicines listed on MediCycle", True),
+        (len(directory), "real donation and take-back programs", False),
+        (len(CITY_NAMES), f"cities in {len(COUNTRIES)} countries", False),
+        (sum(o["source"] == "member" for o in orgs), "organizations joined", False),
     ])
 
     ui.section("How it works", "Four steps. No fuss.",
-               "You stay in control from listing to handover — and the organization always makes the call.")
+               "You stay in control from listing to handover, and the organization always makes the call.")
     ui.steps([
-        ("List it", "Tell us the medicine, quantity and expiry month. Takes under a minute."),
-        ("Pick a place", "See organizations near you and what they're asking for."),
-        ("They decide", "The organization accepts or declines. You can track it any time."),
-        ("Hand it over", "If accepted, the organization arranges the handover with you."),
+        ("Fill out a card", "Medicine, quantity and expiry month, plus four quick safety checks."),
+        ("Find the right place", "See real programs near you, or organizations on MediCycle asking for it."),
+        ("They decide", "The organization accepts or declines. Track it any time with your code."),
+        ("Hand it over", "If accepted, they arrange the handover. Can't be reused? Dispose of it safely."),
     ])
 
-    ui.section("Near you", "Find organizations close by.",
-               "Choose your city to see the nearest organizations in the network.")
-    st.markdown('<div class="mc-center-radio"></div>', unsafe_allow_html=True)
-    city = st.radio("Your city", CITY_NAMES, key="home_city", horizontal=True, label_visibility="collapsed")
-    nearest = sort_by_distance(list_organizations(), city)[:3]
+    ui.section("Near you", "What's available where you live.",
+               "Pick your city. Nationwide programs in your country come first, then the nearest.")
+    _, mid, _ = st.columns([1, 1.4, 1])
+    st.session_state.setdefault("home_city", DEFAULT_CITY)
+    city = mid.selectbox("Your city", CITY_NAMES, key="home_city", label_visibility="collapsed")
+    nearest = sort_by_distance(orgs, city)
+    local = [o for o in nearest if o["country"] == country_of(city)]
+    if not local:
+        st.info(f"We haven't listed a program in {country_of(city)} yet. Here are the nearest ones — and if you "
+                "run an organization there, you can join MediCycle.", icon=":material/travel_explore:")
     cols = st.columns(3)
-    for col, org in zip(cols, nearest):
-        with col.container(border=True):
-            ui.card_title(org["name"], f"{org['area']}, {org['city']}")
-            ui.chips(ui.chip(f"{org['distance_km']:g} km away", "teal"), ui.chip("Sample · not verified", "warn"))
-            ui.card_body(org["description"])
-            st.button("Donate to them", key=f"home_org_{org['id']}", width="stretch",
-                      on_click=prepare_donate, kwargs={"org_id": org["id"], "city": city})
+    for col, org in zip(cols, (local or nearest)[:3]):
+        with col:
+            ui.org_card(org, key=f"home_org_{org['id']}", city=city, details=False)
 
     soon = sorted((d for d in listed if 0 <= days_left(d["expiry_month"]) <= 120),
                   key=lambda d: d["expiry_month"])
@@ -60,14 +62,11 @@ def show():
         ui.scroller([(f"{d['medicine_name']} {d['strength']}".strip(),
                       f"{d['quantity']} × {d['dosage_form']} · {d['city']}",
                       ui.expiry_chip(d["expiry_month"])) for d in soon[:10]])
-        c = st.columns([1.3, 1, 1.3])[1]
-        c.button("Browse everything available", key="home_browse", width="stretch",
-                 on_click=goto, args=("pages/explore.py",))
 
     ui.dark_band("For organizations", "Tell donors what you need.",
-                 "Post requests, review offers, and record what you've received — all in one place.")
+                 "Join MediCycle in a minute: post requests, review offers, and record what you've received.")
     c = st.columns([1, 1.2, 1])[1]
-    c.button("Open the organization workspace", key="home_orgs", type="primary", width="stretch",
+    c.button("Join or sign in as an organization", key="home_orgs", type="primary", width="stretch",
              on_click=goto, args=("pages/workspace.py",))
     ui.footer()
 

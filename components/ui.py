@@ -7,17 +7,20 @@ def escape(text):
 
 import streamlit as st
 
+from components.nav import prepare_donate
+from data.directory import DONATE, KIND_LABEL, LAST_CHECKED
 from services.expiry import BAND_30, BAND_90, BAND_EXPIRED, band, days_left
+from services.geo import distance_text
 from services.workflow import STATUS_MEANING, status_label
 
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 
 
 def strip():
-    """Persistent, low-key prototype notice shown at the top of every page."""
+    """Persistent, low-key notice shown at the top of every page."""
     st.markdown(
-        '<div class="mc-strip"><span><b>Prototype</b> · Organizations are fictional samples, not verified · '
-        "Don't enter personal information · Listing is not approval</span></div>",
+        '<div class="mc-strip"><span><b>MediCycle never handles medicine</b> · Always follow the organization\'s '
+        "own rules · Don't enter personal information · Listing is not approval</span></div>",
         unsafe_allow_html=True,
     )
 
@@ -127,10 +130,50 @@ def not_approval_notice():
 
 def footer():
     st.markdown(
-        f'<div class="mc-footer">MediCycle {APP_VERSION} · Prototype · Sample organizations are fictional · '
-        "No medical advice · MediCycle never handles, stores or ships medicine</div>",
+        f'<div class="mc-footer">MediCycle {APP_VERSION} · Directory last checked {LAST_CHECKED} · '
+        "Not affiliated with any listed program · No medical advice · "
+        "MediCycle never handles, stores or ships medicine</div>",
         unsafe_allow_html=True,
     )
     c = st.columns([1.3, 1, 1.3])[1]
     with c:
         st.page_link("pages/information.py", label="Terms, privacy & safety", icon=":material/info:")
+
+
+def org_chips(org, open_requests=None):
+    parts = [ui_kind_chip(org), chip(distance_text(org), "teal") if "distance_km" in org else ""]
+    if org["source"] == "member":
+        parts.append(chip("On MediCycle · self-registered", "dark"))
+        if open_requests:
+            parts.append(chip(f"{open_requests} open request{'s' if open_requests != 1 else ''}", "dark"))
+    chips(*[p for p in parts if p])
+
+
+def ui_kind_chip(org):
+    return chip(KIND_LABEL[org["kind"]], "teal" if org["kind"] == DONATE else "warn")
+
+
+def org_card(org, key, city=None, open_requests=None, details=True):
+    """A bordered organization card. Members get a donate button; public programs link out."""
+    with st.container(border=True):
+        card_title(org["name"], org["region"])
+        org_chips(org, open_requests)
+        card_body(org["description"])
+        if details:
+            with st.expander("What they accept & how"):
+                st.write(org["accepts"])
+                if org["how_to"]:
+                    st.write(org["how_to"])
+                if org["min_months_to_expiry"]:
+                    st.caption(f"Needs at least {org['min_months_to_expiry']} months before expiry.")
+                if org["source"] == "directory":
+                    st.caption(f"Public program · not affiliated with MediCycle · checked {org['last_checked']} · "
+                               f"[source]({org['source_url']})")
+                else:
+                    st.caption(f"Joined MediCycle on {org['last_checked']}. Self-registered — MediCycle has not "
+                               "verified this organization.")
+        if org["source"] == "member":
+            st.button("Donate to them", key=key, width="stretch", on_click=prepare_donate,
+                      kwargs={"org_id": org["id"], "city": city})
+        elif org["website"]:
+            st.link_button("Visit their website ↗", org["website"], width="stretch")

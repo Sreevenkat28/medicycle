@@ -138,6 +138,17 @@ div[data-testid="stVerticalBlockBorderWrapper"]:hover { box-shadow: 0 14px 36px 
 .mc-footer { text-align: center; color: #86868B; font-size: 13px; margin-top: 64px; padding-top: 18px;
   border-top: 1px solid var(--mc-line); }
 @media (max-width: 640px) { .mc-hero { padding-top: 24px; } .mc-dark { padding: 40px 20px; } }
+
+/* Donation card */
+.st-key-donation_card { background: #fff; border-radius: 28px; padding: 0 26px 26px !important;
+  box-shadow: 0 24px 60px rgba(21,50,75,.12); border: 1px solid var(--mc-line); overflow: hidden;
+  animation: mcFadeUp .6s cubic-bezier(.2,.8,.2,1) both; }
+.mc-card-head { margin: 0 -26px 10px; padding: 22px 26px; color: #fff;
+  background: linear-gradient(135deg, var(--mc-navy), var(--mc-teal) 70%, #36A88E); }
+.mc-card-head small { opacity: .75; letter-spacing: .16em; font-weight: 700; font-size: 11px; }
+.mc-card-head div { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
+.mc-card-head span { font-size: 13px; opacity: .8; }
+iframe[title="streamlit_components_v1.html"], iframe[title^="st.iframe"] { border-radius: 28px; }
 </style>
 """
 

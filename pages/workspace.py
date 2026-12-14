@@ -3,6 +3,7 @@ import streamlit as st
 from components import ui
 from data.repository import list_donations, list_organizations, list_requests
 from services import ngo_service
+from services.geo import CITY_NAMES, DEFAULT_CITY
 from services.workflow import URGENCIES, status_label
 
 
@@ -23,6 +24,71 @@ def _post_request(org_id):
     st.session_state["ngo_flash"] = res
 
 
+MAX_ATTEMPTS = 5
+
+
+def _sign_in():
+    tries = st.session_state.get("ngo_tries", 0)
+    if tries >= MAX_ATTEMPTS:
+        st.session_state["ngo_login_pw"] = ""
+        st.session_state["ngo_flash"] = {"ok": False, "errors": ["Too many attempts. Reload the page later."]}
+        return
+    st.session_state["ngo_tries"] = tries + 1
+    res = ngo_service.sign_in(st.session_state.get("ngo_login_org"), st.session_state.get("ngo_login_pw", ""))
+    st.session_state["ngo_login_pw"] = ""
+    if res["ok"]:
+        st.session_state["ngo_session"] = res["organization_id"]
+    else:
+        st.session_state["ngo_flash"] = res
+
+
+def _join():
+    g = st.session_state.get
+    res = ngo_service.join(g("ngo_join_name", ""), g("ngo_join_city"), g("ngo_join_desc", ""),
+                           g("ngo_join_accepts", ""), g("ngo_join_site", ""), int(g("ngo_join_months", 0)),
+                           g("ngo_join_pw", ""), g("ngo_join_pw2", ""))
+    st.session_state["ngo_join_pw"] = st.session_state["ngo_join_pw2"] = ""
+    if res["ok"]:
+        st.session_state["ngo_session"] = res["organization_id"]
+        res["message"] = "Welcome to MediCycle! Your organization is listed and signed in."
+    st.session_state["ngo_flash"] = res
+
+
+def _sign_out():
+    st.session_state.pop("ngo_session", None)
+
+
+def _gate():
+    """Sign in or join. Returns nothing; sets ngo_session through callbacks."""
+    members = {o["id"]: o for o in list_organizations(source="member")}
+    left, right = st.columns(2, gap="large")
+    with left, st.container(border=True):
+        ui.card_title("Sign in", "For organizations that have already joined.")
+        if members:
+            st.selectbox("Organization", list(members), key="ngo_login_org",
+                         format_func=lambda i: f"{members[i]['name']} · {members[i]['region']}")
+            st.text_input("Password", type="password", key="ngo_login_pw")
+            st.button("Sign in", type="primary", key="ngo_login", width="stretch", on_click=_sign_in)
+        else:
+            st.info("No organization has joined yet. Be the first →")
+    with right, st.container(border=True):
+        ui.card_title("Join MediCycle", "Free. Takes a minute. Listed as self-registered.")
+        st.text_input("Organization name", key="ngo_join_name", max_chars=80)
+        st.session_state.setdefault("ngo_join_city", DEFAULT_CITY)
+        st.selectbox("City", CITY_NAMES, key="ngo_join_city")
+        st.text_area("What you do (one or two sentences)", key="ngo_join_desc", max_chars=300, height=80)
+        st.text_area("What medicines you can accept", key="ngo_join_accepts", max_chars=300, height=80)
+        a, b = st.columns(2)
+        a.text_input("Website (optional)", key="ngo_join_site", placeholder="https://")
+        b.number_input("Min. months before expiry", 0, 36, 3, key="ngo_join_months")
+        a, b = st.columns(2)
+        a.text_input("Password (10+ characters)", type="password", key="ngo_join_pw")
+        b.text_input("Repeat password", type="password", key="ngo_join_pw2")
+        st.caption("Don't enter personal contact details. Your listing says it's self-registered and not "
+                   "verified by MediCycle. Keep your password safe — it can't be recovered.")
+        st.button("Join MediCycle", type="primary", key="ngo_join", width="stretch", on_click=_join)
+
+
 def _donation_head(d):
     ui.card_title(f"{d['medicine_name']} {d['strength']}".strip(),
                   f"{d['quantity']} × {d['dosage_form']} · {d['city']} · {d['reference_code']}")
@@ -33,8 +99,6 @@ def show():
     ui.strip()
     ui.hero("For organizations", "Your organization workspace.",
             "Review offers, record what arrives, and tell donors what you need.", small=True)
-    st.warning("Demo workspace: anyone can act as any sample organization. Real sign-in is not built yet.",
-               icon=":material/shield:")
     flash = st.session_state.pop("ngo_flash", None)
     if flash:
         if flash["ok"]:
@@ -43,17 +107,22 @@ def show():
             for e in flash["errors"]:
                 st.error(e)
 
-    orgs = {o["id"]: o for o in list_organizations()}
-    _, mid, _ = st.columns([1, 2, 1])
-    org_id = mid.selectbox("Acting as", list(orgs), key="ngo_org",
-                           format_func=lambda i: f"{orgs[i]['name']} · {orgs[i]['city']}")
-    org = orgs[org_id]
+    org_id = st.session_state.get("ngo_session")
+    org = next((o for o in list_organizations(source="member") if o["id"] == org_id), None)
+    if org is None:
+        st.session_state.pop("ngo_session", None)
+        _gate()
+        ui.footer()
+        return
+    a, b = st.columns([4, 1], vertical_alignment="center")
+    a.markdown(f"Signed in as **{ui.escape(org['name'])}** · {ui.escape(org['region'])}")
+    b.button("Sign out", key="ngo_logout", width="stretch", on_click=_sign_out)
     incoming = list_donations(["PENDING"], org_id=org_id)
     accepted = list_donations(["ACCEPTED"], org_id=org_id)
     mine = list_requests(org_id=org_id)
     ui.tiles([(len(incoming), "offers waiting", bool(incoming)), (len(accepted), "awaiting handover", False),
               (sum(r["status"] == "OPEN" for r in mine), "open requests", False),
-              (f"{org['min_months_to_expiry']}+ mo", "minimum shelf life (sample rule)", False)])
+              (f"{org['min_months_to_expiry']}+ mo", "minimum shelf life you accept", False)])
     st.write("")
 
     t1, t2, t3, t4 = st.tabs([f"Offers ({len(incoming)})", f"Accepted ({len(accepted)})", "Requests", "History"])

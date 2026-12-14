@@ -6,10 +6,10 @@ from streamlit.testing.v1 import AppTest
 from data import repository
 from services import ngo_service
 from services.expiry import months_from_now
-from tests.helpers import org_id, register
+from tests.helpers import PASSWORD, member, org_id, register
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = {"home": "Give unused medicine a second life.", "donate": "Donate a medicine.",
+PAGES = {"home": "What's available where you live.", "donate": "Fill out a donation card.",
          "explore": "See what's out there.", "workspace": "Your organization workspace.",
          "information": "Everything you need to know."}
 
@@ -30,16 +30,29 @@ def text(elements):
 
 
 @pytest.mark.parametrize("name", PAGES)
-def test_pages_render_with_prototype_strip(name):
+def test_pages_render_with_strip_and_no_fake_content(name):
     at = open_page(name)
-    assert "Prototype" in md(at) and "not verified" in md(at)
+    assert "MediCycle never handles medicine" in md(at)
     assert PAGES[name] in md(at)
+    lowered = md(at).lower()
+    for word in ("fictional", "sample org", "prototype", "demo"):
+        assert word not in lowered, word
 
 
 @pytest.mark.parametrize("name", PAGES)
-def test_pages_render_with_sample_data(name, monkeypatch):
-    monkeypatch.setenv("MEDICYCLE_SEED_SAMPLES", "true")
+def test_pages_render_with_data(name):
+    oid = member()
+    register(organization_id=oid)
+    register(months=2)
+    ngo_service.create_request(oid, "ORS", 5, "High")
     open_page(name)
+
+
+def test_home_has_story_and_real_numbers():
+    at = open_page("home")
+    assert "real donation and take-back programs" in md(at)
+    html = "".join(str(getattr(e, "proto", "")) for e in at.main)
+    assert "It starts in a" in html and "DONATION CARD" in html
 
 
 def test_no_documentation_link_in_footer():
@@ -49,11 +62,12 @@ def test_no_documentation_link_in_footer():
 
 def test_information_has_all_tabs():
     at = open_page("information")
-    assert [t.label for t in at.tabs] == ["About", "How it works", "Safety & disposal", "FAQ", "Privacy", "Terms"]
+    assert [t.label for t in at.tabs] == ["About", "How it works", "Safety & disposal", "Sources", "FAQ",
+                                          "Privacy", "Terms"]
 
 
 def test_html_is_escaped_in_cards():
-    register(city="Hyderabad")
+    register()
     with __import__("data.database", fromlist=["x"]).get_connection() as conn:
         conn.execute("UPDATE donations SET medicine_name = '<script>x</script>'")
     at = open_page("home")
@@ -82,6 +96,7 @@ def test_donate_success_shows_codes_and_saves():
     at = open_page("donate")
     fill_donation(at)
     assert "Registered. Reference DON-" in text(at.success)
+    assert "Where you can take it." in md(at)
     assert "Manage code" in at.code[0].value
     rows = repository.list_donations()
     assert len(rows) == 1 and rows[0]["quantity"] == 3 and rows[0]["status"] == "LISTED"
@@ -103,13 +118,15 @@ def test_donate_expired_rejected():
 
 
 def test_donate_with_offer_to_org():
+    oid = org_id()
     at = open_page("donate")
-    at.selectbox(key="donate_org").select(org_id()).run()
+    at.selectbox(key="donate_org").select(oid).run()
     fill_donation(at)
     assert repository.list_donations()[0]["status"] == "PENDING"
 
 
 def test_track_lookup_offer_and_withdraw():
+    member()
     res = register()
     at = open_page("donate")
     at.text_input(key="track_ref").set_value(res["reference_code"])
@@ -133,11 +150,42 @@ def test_track_wrong_code():
     assert "do not match" in text(at.error)
 
 
+def sign_in(at, oid, password=PASSWORD):
+    at.selectbox(key="ngo_login_org").select(oid)
+    at.text_input(key="ngo_login_pw").set_value(password)
+    at.button(key="ngo_login").click().run()
+
+
+def test_workspace_requires_sign_in():
+    oid = member()
+    at = open_page("workspace")
+    assert "Join MediCycle" in md(at) and not [b for b in at.button if b.key == "ngo_logout"]
+    sign_in(at, oid, "wrong-password")
+    assert "don't match" in text(at.error)
+    sign_in(at, oid)
+    assert "Signed in as" in md(at)
+    at.button(key="ngo_logout").click().run()
+    assert "Signed in as" not in md(at)
+
+
+def test_workspace_join_creates_member_and_signs_in():
+    at = open_page("workspace")
+    at.text_input(key="ngo_join_name").set_value("Riverside Free Clinic")
+    at.text_area(key="ngo_join_desc").set_value("Free clinic for families.")
+    at.text_area(key="ngo_join_accepts").set_value("Sealed over-the-counter medicines.")
+    at.text_input(key="ngo_join_pw").set_value(PASSWORD)
+    at.text_input(key="ngo_join_pw2").set_value(PASSWORD)
+    at.button(key="ngo_join").click().run()
+    assert "Welcome to MediCycle" in text(at.success)
+    org = next(o for o in repository.list_organizations(source="member"))
+    assert org["name"] == "Riverside Free Clinic" and "Signed in as" in md(at)
+
+
 def test_workspace_accept_and_complete():
     res = register(organization_id=org_id())
     d = repository.get_donation_by_reference(res["reference_code"])
     at = open_page("workspace")
-    at.selectbox(key="ngo_org").select(org_id()).run()
+    sign_in(at, org_id())
     at.button(key=f"ngo_accept_{d['id']}").click().run()
     assert "ACCEPTED" in text(at.success)
     at.button(key=f"ngo_complete_{d['id']}").click().run()
@@ -145,8 +193,9 @@ def test_workspace_accept_and_complete():
 
 
 def test_workspace_post_request():
+    oid = org_id()
     at = open_page("workspace")
-    at.selectbox(key="ngo_org").select(org_id()).run()
+    sign_in(at, oid)
     at.text_input(key="ngo_req_med").set_value("Oral rehydration salts")
     at.button(key="FormSubmitter:ngo_request_form-Post request").click().run()
     assert "Request posted." in text(at.success)
@@ -167,26 +216,30 @@ def test_needs_offer_prefills_donate_form():
     assert d["status"] == "PENDING" and d["request_id"] == rid
 
 
-def test_org_card_donate_preselects_org():
+def test_org_card_donate_preselects_member_org():
+    oid = member("Chennai Care", city="Chennai, India")
     at = open_page("explore")
-    oid = org_id("Sample Seva Collective")
     at.button(key=f"org_donate_{oid}").click().run()
     at.switch_page("pages/donate.py").run()
     assert at.selectbox(key="donate_org").value == oid
 
 
-def test_directory_nearest_first_and_empty_state():
+def test_directory_is_real_and_country_first():
     at = open_page("explore")
-    at.selectbox(key="org_city").select("Chennai").run()
-    assert "Sample Seva Collective" in md(at).split("Sample")[1] or md(at).index("Sample Seva Collective") < md(at).index("Sample Health Aid Society")
+    at.selectbox(key="org_city").select("Paris, France").run()
+    titles = [m.value for m in at.markdown if "mc-card-title" in m.value]
+    assert "Cyclamed" in titles[0]
+    assert "Visit their website" in " ".join(b.label for b in at.get("link_button"))
+    at.radio(key="org_kind").set_value("Accepts donations").run()
+    assert "Cyclamed" not in md(at) and "SIRUM" in md(at)
     at.text_input(key="org_search").set_value("zzz").run()
-    assert "No organizations match" in text(at.info)
+    assert "Nothing matches" in text(at.info)
 
 
 def test_availability_filters():
-    register(city="Chennai")
-    register(city="Hyderabad")
+    register(city="Chennai, India")
+    register()
     at = open_page("explore")
     assert "2" in md(at)
-    at.selectbox(key="avail_city").select("Chennai").run()
+    at.selectbox(key="avail_city").select("Chennai, India").run()
     assert "1 listing(s)." in text(at.caption)

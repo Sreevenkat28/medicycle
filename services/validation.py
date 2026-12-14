@@ -2,7 +2,7 @@ import re
 from datetime import date
 
 from services.expiry import add_months, is_expired, parse_month_end
-from services.geo import CITY_NAMES
+from services.geo import CITIES
 from services.workflow import URGENCIES
 
 DOSAGE_FORMS = ["Tablet", "Capsule", "Syrup / liquid", "Cream / ointment", "Drops", "Sachet / powder", "Inhaler", "Other"]
@@ -51,7 +51,7 @@ def validate_donation(medicine_name, strength, dosage_form, quantity, city,
         errors.append("Choose a valid form from the list.")
     if not isinstance(quantity, int) or isinstance(quantity, bool) or not 1 <= quantity <= MAX_QUANTITY:
         errors.append(f"Quantity must be a whole number from 1 to {MAX_QUANTITY}.")
-    if city not in CITY_NAMES:
+    if city not in CITIES:
         errors.append("Choose a city from the list.")
     expiry = (expiry_month or "").strip()
     if not _EXPIRY_RE.fullmatch(expiry):
@@ -76,4 +76,28 @@ def validate_request(medicine_name, quantity_needed, urgency, note):
     if urgency not in URGENCIES:
         errors.append("Choose a valid urgency.")
     _check_text(note, "the note", MAX_NOTE, errors, required=False)
+    return errors
+
+
+MIN_PASSWORD = 10
+MAX_DESCRIPTION = 300
+_URL_RE = re.compile(r"https?://[^\s/$.?#].[^\s]*", re.IGNORECASE)
+
+
+def validate_organization(name, city, description, accepts, website, min_months, password, password_again):
+    errors = []
+    _check_text(name, "the organization name", MAX_NAME, errors)
+    if city not in CITIES:
+        errors.append("Choose a city from the list.")
+    _check_text(description, "a short description", MAX_DESCRIPTION, errors)
+    _check_text(accepts, "what you accept", MAX_DESCRIPTION, errors)
+    website = (website or "").strip()
+    if website and (len(website) > 200 or not _URL_RE.fullmatch(website)):
+        errors.append("Enter the website as a full link starting with https://, or leave it empty.")
+    if not isinstance(min_months, int) or isinstance(min_months, bool) or not 0 <= min_months <= 36:
+        errors.append("Minimum months before expiry must be from 0 to 36.")
+    if len(password or "") < MIN_PASSWORD:
+        errors.append(f"Choose a password of at least {MIN_PASSWORD} characters.")
+    elif password != password_again:
+        errors.append("The two passwords don't match.")
     return errors

@@ -46,9 +46,12 @@ def _check_offer(donation, organization_id, request_id):
     org = repository.get_organization(organization_id)
     if org is None:
         raise ServiceError("That organization is not available.")
+    if org["source"] != "member":
+        raise ServiceError(f"{org['name']} is a public program that isn't on MediCycle, so it can't receive "
+                           "offers here. Follow the instructions on its own website instead.")
     if not meets_min_months(donation["expiry_month"], org["min_months_to_expiry"]):
         raise ServiceError(
-            f"{org['name']} (sample rule) asks for at least {org['min_months_to_expiry']} months "
+            f"{org['name']} asks for at least {org['min_months_to_expiry']} months "
             "before expiry. Choose another organization."
         )
     if request_id is not None:

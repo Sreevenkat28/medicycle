@@ -1,5 +1,19 @@
 # Changelog and deviations from the specification
 
+## 0.5.0 — Real information, opening story, worldwide
+
+- **All fictional content removed.** No sample organizations, demo donations or demo codes. The
+  directory now lists 12 real donation and take-back programs (US, Italy, France, Spain, Portugal, UK,
+  Canada, Australia, India), each with its website, a source link and a "last checked" date.
+- **Organizations join for real**: password sign-up and sign-in (PBKDF2-hashed), shown as self-registered
+  and not verified. Only joined organizations can receive offers or post requests.
+- **Opening story** on Home: a scroll-driven animation from a medicine bottle, into the pills, to one
+  pill that opens into a globe of real cities, ending on a donation card.
+- **Donation card**: the registration form is now styled as a card. After registering, donors see real
+  programs in their country.
+- **120 cities in 66 countries**. Programs that cover your whole country sort first.
+- Information gains a **Sources** tab. The old demo database is replaced automatically (schema v2).
+
 ## 0.4.0 — Redesign
 
 - New Apple-inspired look: big gradient hero headlines, stat tiles, rounded cards, pill buttons and

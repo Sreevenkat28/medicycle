@@ -3,25 +3,29 @@
 **Medicine waste reduction & donation platform (prototype).** It connects people who have unused,
 unopened medicines with charitable organizations that may be able to use them.
 
-> **Prototype.** The organizations are fictional samples and are not verified. Do not enter
-> personal information. Registering or offering a medicine is not approval: only the receiving
-> organization decides, and it arranges any handover itself. MediCycle never handles medicine and
-> gives no medical advice.
+> MediCycle never handles medicine and gives no medical advice. Registering or offering a medicine is
+> not approval: only the receiving organization decides, and it arranges any handover itself.
 
 ## Features
 
 | Feature | Where |
 |---|---|
-| Medicine donation registration | **Donate → Register a donation**: step-by-step form with a live preview card and four safety toggles. Expired items are rejected. You get a reference code and a private manage code. |
-| Expiry-date tracking | **Explore → Expiry tracker** and the **Home** "Expiring soon" scroller. Items auto-expire when their month passes. |
-| Nearby NGO directory | **Explore → Organizations** (city, search, radius) and the **Home** "Near you" city picker. "Donate to them" pre-fills the form. |
-| Donation request management | **Explore → Needs** ("I have this" pre-fills the form) and **For Organizations**: post needs, accept or decline offers, record receipt. |
+| Opening story | **Home**: a scroll-driven animation (bottle → pills → one pill → globe of real cities → donation card) that introduces MediCycle. |
+| Medicine donation registration | **Donate → Register a donation**: a donation card with a live preview and four safety toggles. After registering, it shows real programs near you. |
+| Expiry-date tracking | **Explore → Expiry tracker** and the Home "Expiring soon" list. Items auto-expire when their month passes. |
+| Nearby organization directory | **Explore → Programs & organizations**: real, sourced donation and take-back programs plus organizations that joined, for 120 cities in 66 countries. |
+| Donation request management | **For Organizations**: organizations join with a password, sign in, post requests, accept or decline offers, and record receipt. **Explore → Needs** shows open requests. |
 | Medicine availability dashboard | **Explore → Availability**: totals, charts and a filterable list. |
-| Donor self-service | **Donate → Track my donation**: a progress stepper, plus offer, withdraw, relist and full history. |
-| About, safety, FAQ, privacy, terms | **Information**: one page with tabs. |
+| Donor self-service | **Donate → Track my donation**: progress stepper, offer, withdraw, relist, full history. |
+| About, safety, sources, FAQ, privacy, terms | **Information**. |
 
-The app uses a top navigation bar with five pages (Home, Donate, Explore, For Organizations,
-Information) and a clean, Apple-inspired design (`components/style.py`).
+### Real information only
+
+- `data/directory.py` lists real public programs, each with its website, a source link and the date it
+  was checked. MediCycle isn't affiliated with them, so donors can't send offers to them through the app.
+  To add a program, cite an official source.
+- Organizations marked "On MediCycle" registered themselves and are labelled as not verified.
+- There is no sample or demo data.
 
 ### Donation lifecycle
 
@@ -32,18 +36,16 @@ LISTED ──offer──▶ PENDING ──accept──▶ ACCEPTED ──receive
 Any active state ──▶ WITHDRAWN (donor)  /  EXPIRED (automatic)
 ```
 
-Each organization can set its own "minimum months before expiry" (a sample rule), which is checked when an item is offered.
-
-Try it: on **Donate → Track my donation**, use reference `DON-DEMO0001` with manage code `demo1-code1` (fictional sample).
+Each organization can set its own "minimum months before expiry", which is checked when an item is offered.
 
 ## Architecture
 
 ```
 pages/        Streamlit UI (no SQL)
-components/   style (CSS), ui building blocks (hero, tiles, cards, chips), navigation helpers
+components/   style (CSS), opening story (story.py), ui building blocks (hero, tiles, cards, chips), navigation helpers
 services/     validation, expiry, geo, workflow, donation_service, ngo_service, availability
-data/         SQLite schema (database.py), parameterized queries (repository.py), sample seed
-tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (134 tests)
+data/         SQLite schema (database.py), queries (repository.py), real program directory (directory.py)
+tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (141 tests)
 ```
 
 ## Run locally
@@ -55,7 +57,7 @@ streamlit run app.py
 python -m pytest -q
 ```
 
-Optional environment variables: `MEDICYCLE_DB` (database path), `MEDICYCLE_SEED_SAMPLES=false`.
+Optional environment variable: `MEDICYCLE_DB` (database path).
 
 ## Deploy
 

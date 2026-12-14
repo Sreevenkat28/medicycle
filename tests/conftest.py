@@ -12,8 +12,7 @@ from data.database import initialize_database  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def temp_db(tmp_path, monkeypatch):
-    """Every test gets its own throw-away database and no sample seeding."""
+    """Every test gets its own throw-away database."""
     monkeypatch.setenv("MEDICYCLE_DB", str(tmp_path / "test.db"))
-    monkeypatch.setenv("MEDICYCLE_SEED_SAMPLES", "false")
     initialize_database()
     return tmp_path / "test.db"

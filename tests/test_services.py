@@ -2,13 +2,12 @@ import sqlite3
 from datetime import date
 
 from data import repository
-from data.seed import DEMO_MANAGE_CODE, DEMO_REFERENCE, seed_demo_data
 from services import donation_service as ds, ngo_service as ns
 from services.availability import summarize
 from services.common import UNAVAILABLE_MESSAGE, UNEXPECTED_MESSAGE
 from services.expiry import months_from_now
 from services.geo import distance_km, sort_by_distance, CITIES
-from tests.helpers import OK_DECL, org_id, register
+from tests.helpers import CITY, OK_DECL, PASSWORD, directory_id, member, org_id, register
 
 
 def test_register_lists_and_returns_codes():
@@ -20,7 +19,7 @@ def test_register_lists_and_returns_codes():
 
 
 def test_invalid_registration_saves_nothing():
-    res = ds.register_donation("", "", "Tablet", 0, "Hyderabad", "2020-01", {})
+    res = ds.register_donation("", "", "Tablet", 0, CITY, "2020-01", {})
     assert not res["ok"] and len(res["errors"]) >= 6
     assert repository.list_donations() == []
 
@@ -32,9 +31,9 @@ def test_register_with_offer_goes_pending():
 
 
 def test_org_min_months_rule_blocks_offer_and_saves_nothing():
-    # Sample Hope Trust needs 6+ months
-    res = ds.register_donation("X", "", "Tablet", 1, "Hyderabad", months_from_now(2), OK_DECL,
-                               organization_id=org_id("Sample Hope Trust"))
+    strict = member("Strict Clinic", min_months=6)
+    res = ds.register_donation("X", "", "Tablet", 1, CITY, months_from_now(2), OK_DECL,
+                               organization_id=strict)
     assert not res["ok"] and "6 months" in res["errors"][0]
     assert repository.list_donations() == []
 
@@ -73,31 +72,31 @@ def test_ngo_decline_then_donor_relist_and_reoffer():
     assert ns.respond_to_donation(org_id(), d["id"], "decline", "no space")["ok"]
     assert ds.relist_donation(ref, code)["ok"]
     assert repository.get_donation(d["id"])["organization_id"] is None
-    assert ds.offer_donation(ref, code, org_id("Sample Health Aid Society"))["ok"]
+    assert ds.offer_donation(ref, code, member("Second Org"))["ok"]
 
 
 def test_ngo_accept_complete_and_scope():
     res = register(organization_id=org_id())
     d = repository.get_donation_by_reference(res["reference_code"])
-    other = org_id("Sample Hope Trust")
+    other = member("Other Org")
     assert not ns.respond_to_donation(other, d["id"], "accept")["ok"]  # not theirs
     assert not ns.respond_to_donation(org_id(), d["id"], "complete")["ok"]  # must accept first
     assert ns.respond_to_donation(org_id(), d["id"], "accept")["ok"]
     assert ns.respond_to_donation(org_id(), d["id"], "complete")["ok"]
     events = repository.list_donation_events(d["id"])
     assert [e["new_status"] for e in events] == ["COMPLETED", "ACCEPTED", "PENDING", "LISTED"]
-    assert events[0]["actor_label"] == "NGO:Sample Care Foundation"
+    assert events[0]["actor_label"] == "NGO:Test Care Foundation"
 
 
 def test_offer_against_request_checks_org_and_open():
     rid = ns.create_request(org_id(), "Paracetamol", 10, "High")["request_id"]
     res = register(organization_id=org_id(), request_id=rid)
     assert repository.get_donation_by_reference(res["reference_code"])["request_id"] == rid
-    bad = ds.register_donation("X", "", "Tablet", 1, "Hyderabad", months_from_now(12), OK_DECL,
-                               organization_id=org_id("Sample Health Aid Society"), request_id=rid)
+    bad = ds.register_donation("X", "", "Tablet", 1, CITY, months_from_now(12), OK_DECL,
+                               organization_id=member("Second Org"), request_id=rid)
     assert not bad["ok"]
     ns.set_request_status(org_id(), rid, "CLOSED")
-    closed = ds.register_donation("X", "", "Tablet", 1, "Hyderabad", months_from_now(12), OK_DECL,
+    closed = ds.register_donation("X", "", "Tablet", 1, CITY, months_from_now(12), OK_DECL,
                                   organization_id=org_id(), request_id=rid)
     assert not closed["ok"]
 
@@ -122,39 +121,62 @@ def test_database_errors_are_safe(monkeypatch):
     def boom(*a, **k):
         raise sqlite3.OperationalError("disk I/O error at /secret/path")
     monkeypatch.setattr(repository, "create_donation", boom)
-    out = ds.register_donation("X", "", "Tablet", 1, "Hyderabad", months_from_now(12), OK_DECL)
+    out = ds.register_donation("X", "", "Tablet", 1, CITY, months_from_now(12), OK_DECL)
     assert out == {"ok": False, "errors": [UNAVAILABLE_MESSAGE]}
     monkeypatch.setattr(repository, "create_donation", lambda r: 1 / 0)
-    out = ds.register_donation("X", "", "Tablet", 1, "Hyderabad", months_from_now(12), OK_DECL)
+    out = ds.register_donation("X", "", "Tablet", 1, CITY, months_from_now(12), OK_DECL)
     assert out == {"ok": False, "errors": [UNEXPECTED_MESSAGE]}
 
 
 def test_medicine_names_not_logged(caplog):
     caplog.set_level("DEBUG")
-    ds.register_donation("Zzuniquemed", "", "Tablet", 1, "Hyderabad", months_from_now(12), OK_DECL)
+    ds.register_donation("Zzuniquemed", "", "Tablet", 1, CITY, months_from_now(12), OK_DECL)
     assert "Zzuniquemed" not in caplog.text
 
 
 def test_availability_summary():
-    register(months=2, city="Chennai")
+    register(months=2, city="Chennai, India")
     register(months=20)
     s = summarize(repository.list_donations(["LISTED"]), [])
     assert s["listings"] == 2 and s["units"] == 10 and s["expiring_90"] == 5
-    assert s["by_city"] == {"Chennai": 5, "Hyderabad": 5}
+    assert s["by_city"] == {"Chennai, India": 5, CITY: 5}
     assert s["by_medicine"] == {"Paracetamol": 10}
 
 
-def test_geo():
-    assert distance_km(CITIES["Hyderabad"], CITIES["Hyderabad"]) == 0
-    assert 480 < distance_km(CITIES["Hyderabad"], CITIES["Bengaluru"]) < 520
-    orgs = sort_by_distance(repository.list_organizations(), "Chennai")
-    assert orgs[0]["city"] == "Chennai"
-    assert orgs == sorted(orgs, key=lambda o: o["distance_km"])
+def test_geo_worldwide_and_country_first():
+    assert len(CITIES) >= 100 and len({c.split(", ")[-1] for c in CITIES}) >= 50
+    assert distance_km(CITIES[CITY], CITIES[CITY]) == 0
+    assert 480 < distance_km(CITIES[CITY], CITIES["Bengaluru, India"]) < 520
+    paris = sort_by_distance(repository.list_organizations(), "Lyon, France")
+    assert paris[0]["name"] == "Cyclamed" and paris[0]["serves_you"]
+    us = sort_by_distance(repository.list_organizations(), "Chicago, United States")
+    assert {o["country"] for o in us[:4]} == {"United States"}
+    assert us[0]["serves_you"]  # nationwide programs first
 
 
-def test_seed_once_and_demo_credentials_work():
-    seed_demo_data()
-    seed_demo_data()
-    counts = repository.count_by_status()
-    assert counts == {"LISTED": 7, "PENDING": 1, "ACCEPTED": 1, "COMPLETED": 1}
-    assert ds.lookup_donation(DEMO_REFERENCE, DEMO_MANAGE_CODE)["ok"]
+def test_offer_to_directory_program_is_refused():
+    res = register()
+    out = ds.offer_donation(res["reference_code"], res["manage_code"], directory_id())
+    assert not out["ok"] and "isn't on MediCycle" in out["errors"][0]
+    assert not ns.create_request(directory_id(), "ORS", 5, "Low")["ok"]
+
+
+def test_join_and_sign_in():
+    oid = member("Hope Clinic")
+    assert ns.sign_in(oid, PASSWORD)["ok"]
+    assert not ns.sign_in(oid, "wrong-password")["ok"]
+    assert not ns.sign_in(directory_id(), "")["ok"]  # directory programs can't sign in
+    stored = repository.get_member_password_hash(oid)
+    assert PASSWORD not in stored and stored.startswith("pbkdf2_sha256$")
+    org = repository.get_organization(oid)
+    assert org["source"] == "member" and org["country"] == "India" and org["region"] == CITY
+
+
+def test_join_validation_and_unique_names():
+    bad = ns.join("", "Atlantis", "", "", "not a url", 99, "short", "other")
+    assert not bad["ok"] and len(bad["errors"]) >= 6
+    member("Hope Clinic")
+    dup = ns.join("hope clinic", CITY, "d", "a", "", 0, PASSWORD, PASSWORD)
+    assert not dup["ok"] and "already listed" in dup["errors"][0]
+    clash = ns.join("Cyclamed", CITY, "d", "a", "", 0, PASSWORD, PASSWORD)
+    assert not clash["ok"]

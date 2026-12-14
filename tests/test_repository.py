@@ -4,7 +4,9 @@ import pytest
 
 from data import repository
 from data.database import get_connection, initialize_database
+from data.directory import PROGRAMS
 from services.workflow import DONATION_STATUSES, DONATION_TRANSITIONS
+from tests.helpers import member
 
 NOW = "2026-12-14T00:00:00+00:00"
 
@@ -12,16 +14,33 @@ NOW = "2026-12-14T00:00:00+00:00"
 def make(ref="DON-T0000001"):
     return repository.create_donation({
         "reference_code": ref, "manage_hash": "h", "medicine_name": "X", "strength": "",
-        "dosage_form": "Tablet", "quantity": 1, "city": "Hyderabad", "expiry_month": "2030-01",
+        "dosage_form": "Tablet", "quantity": 1, "city": "Hyderabad, India", "expiry_month": "2030-01",
         "created_at": NOW,
     })
 
 
-def test_orgs_seeded_fictional_and_idempotent():
+def test_directory_synced_real_and_idempotent():
     orgs = repository.list_organizations()
-    assert len(orgs) == 8 and all("FICTIONAL" in o["verification_label"] for o in orgs)
+    assert len(orgs) == len(PROGRAMS) and all(o["source"] == "directory" for o in orgs)
+    assert all(o["source_url"].startswith("https://") and o["website"].startswith("https://") for o in orgs)
+    assert not any("sample" in (o["name"] + o["description"]).lower() for o in orgs)
     initialize_database()
-    assert len(repository.list_organizations()) == 8
+    assert len(repository.list_organizations()) == len(PROGRAMS)
+
+
+def test_password_hash_never_listed():
+    member()
+    assert all("password_hash" not in o for o in repository.list_organizations())
+
+
+def test_old_demo_schema_is_replaced(temp_db):
+    with get_connection() as conn:
+        conn.execute("PRAGMA user_version = 1")
+        conn.execute("CREATE TABLE IF NOT EXISTS legacy_marker (x)")
+    initialize_database()
+    with get_connection() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert len(repository.list_organizations()) == len(PROGRAMS)
 
 
 def test_create_records_event():
@@ -42,8 +61,8 @@ def test_unique_reference():
     " expiry_month, status, created_at, updated_at) VALUES ('A','h','x','t',1,'c','2030-01','APPROVED','n','n')",
     "INSERT INTO donations (reference_code, manage_hash, medicine_name, dosage_form, quantity, city,"
     " expiry_month, created_at, updated_at) VALUES ('B','h','x','t',0,'c','2030-01','n','n')",
-    "INSERT INTO donations (reference_code, manage_hash, medicine_name, dosage_form, quantity, city,"
-    " expiry_month, created_at, updated_at, is_demo) VALUES ('C','h','x','t',1,'c','2030-01','n','n',0)",
+    "INSERT INTO organizations (name, source, kind, description, country, coverage, region, lat, lon, accepts,"
+    " last_checked, created_at) VALUES ('Z','fake','donate','d','c','local','r',0,0,'a','n','n')",
     "INSERT INTO donation_events (donation_id, new_status, actor_label, note, created_at) VALUES (999,'LISTED','a','b','c')",
 ])
 def test_constraints(sql):
@@ -86,7 +105,7 @@ def test_clear_assignment_on_relist():
 
 
 def test_requests_crud_and_org_scope():
-    o1, o2 = [o["id"] for o in repository.list_organizations()[:2]]
+    o1, o2 = member("Org One"), member("Org Two")
     rid = repository.create_request(o1, "ORS", 5, "High", "", NOW)
     assert repository.list_requests("OPEN")[0]["id"] == rid
     with pytest.raises(ValueError):
