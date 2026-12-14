@@ -1,5 +1,19 @@
 # Changelog and deviations from the specification
 
+## 0.4.0 — Redesign
+
+- New Apple-inspired look: big gradient hero headlines, stat tiles, rounded cards, pill buttons and
+  tabs, a dark feature band, a horizontal "expiring soon" scroller and subtle animations.
+- The sidebar is replaced by a top navigation bar with five pages: Home, Donate, Explore,
+  For Organizations and Information.
+- **Home** is interactive: live stats, a "Near you" city picker with the nearest organizations, and
+  quick actions.
+- **Donate** combines registering (with a live preview card) and tracking (with a progress stepper).
+- **Explore** combines organizations, needs, availability and the expiry tracker as tabs.
+- **Information** gathers About, How it works, Safety & disposal, FAQ, Privacy and Terms in one tab
+  group.
+- The project-documentation page and its links were removed from the app.
+
 ## 0.3.0 — Working donation platform (owner's brief)
 
 The owner asked for the product in the original brief rather than the spec's inquiry-only demo:

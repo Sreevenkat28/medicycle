@@ -12,12 +12,16 @@ unopened medicines with charitable organizations that may be able to use them.
 
 | Feature | Where |
 |---|---|
-| Medicine donation registration | **Register a Donation**: validated form with four safety declarations. Expired items are rejected. You get a reference code and a private manage code. |
-| Expiry-date tracking | **Expiry Tracker**: every active item in expiry bands (expired, ≤30, ≤90, ≤180, later days). Items auto-expire when their month passes. |
-| Nearby NGO directory | **Nearby Organizations**: pick your city to sort organizations by distance, with search and a radius filter. |
-| Donation request management | **Organization Requests** board and the **Organization Workspace**: organizations post needs, accept or decline offers, and record receipt. Donors can offer against a request. |
-| Medicine availability dashboard | **Medicine Availability**: totals and charts by medicine, city and expiry, plus a filterable list of listings. |
-| Donor self-service | **My Donation**: look up a donation with your codes, offer it, withdraw it, relist it after a decline, and see its full history. |
+| Medicine donation registration | **Donate → Register a donation**: step-by-step form with a live preview card and four safety toggles. Expired items are rejected. You get a reference code and a private manage code. |
+| Expiry-date tracking | **Explore → Expiry tracker** and the **Home** "Expiring soon" scroller. Items auto-expire when their month passes. |
+| Nearby NGO directory | **Explore → Organizations** (city, search, radius) and the **Home** "Near you" city picker. "Donate to them" pre-fills the form. |
+| Donation request management | **Explore → Needs** ("I have this" pre-fills the form) and **For Organizations**: post needs, accept or decline offers, record receipt. |
+| Medicine availability dashboard | **Explore → Availability**: totals, charts and a filterable list. |
+| Donor self-service | **Donate → Track my donation**: a progress stepper, plus offer, withdraw, relist and full history. |
+| About, safety, FAQ, privacy, terms | **Information**: one page with tabs. |
+
+The app uses a top navigation bar with five pages (Home, Donate, Explore, For Organizations,
+Information) and a clean, Apple-inspired design (`components/style.py`).
 
 ### Donation lifecycle
 
@@ -30,16 +34,16 @@ Any active state ──▶ WITHDRAWN (donor)  /  EXPIRED (automatic)
 
 Each organization can set its own "minimum months before expiry" (a sample rule), which is checked when an item is offered.
 
-Try it: on **My Donation**, use reference `DON-DEMO0001` with manage code `demo1-code1` (fictional sample).
+Try it: on **Donate → Track my donation**, use reference `DON-DEMO0001` with manage code `demo1-code1` (fictional sample).
 
 ## Architecture
 
 ```
 pages/        Streamlit UI (no SQL)
-components/   banner, footer, cards, table rows
+components/   style (CSS), ui building blocks (hero, tiles, cards, chips), navigation helpers
 services/     validation, expiry, geo, workflow, donation_service, ngo_service, availability
 data/         SQLite schema (database.py), parameterized queries (repository.py), sample seed
-tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (147 tests)
+tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (134 tests)
 ```
 
 ## Run locally
@@ -60,5 +64,5 @@ The hosted SQLite file is ephemeral, so data resets on restart. A real launch ne
 
 ## Before any real use
 
-See [CHANGELOG.md](CHANGELOG.md) and the spec in [docs/](docs/). Legal, pharmacy, privacy, partner
+See [CHANGELOG.md](CHANGELOG.md). Legal, pharmacy, privacy, partner
 verification and authentication decisions (D-01 to D-08) are still open.
