@@ -8,7 +8,7 @@ def show():
     st.write("The concept has four information steps:")
     st.markdown(
         "1. **Learn:** Read the information and limitations.\n"
-        "2. **Find:** Review a program's own published instructions.\n"
+        "2. **Find:** Review a program's own published instructions and rules.\n"
         "3. **Ask:** Contact the authorized program directly. The prototype "
         "inquiry form is fictional and non-binding.\n"
         "4. **Follow the program's decision:** Only the authorized organization "
@@ -16,8 +16,9 @@ def show():
     )
     st.warning(
         "Submitting an inquiry does not mean a medicine is eligible, accepted, "
-        "safe, or approved for transfer."
+        "safe, or approved for transfer. Rules differ between programs."
     )
+    st.page_link("pages/demo_inquiry.py", label="Try the fictional demo inquiry", icon=":material/edit_note:")
     render_footer()
 
 

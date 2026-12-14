@@ -14,9 +14,16 @@ def show():
         "MediCycle does not decide whether a medicine can be donated. Do not "
         "transfer medicine based on a website listing or form submission."
     )
+    st.subheader("Where to look")
+    st.markdown(
+        "- Your local government's official medicine take-back or disposal information\n"
+        "- The pharmacy that dispensed the medicine\n"
+        "- A program's own published instructions"
+    )
     st.write(
         "This prototype does not provide medicine-specific disposal instructions. "
-        "Jurisdiction-specific content must be researched and reviewed before publication."
+        "Jurisdiction-specific content is **TBD** and must be researched and reviewed "
+        "before publication."
     )
     render_footer()
 
