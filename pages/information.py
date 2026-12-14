@@ -93,7 +93,7 @@ def show():
                    f"{LAST_CHECKED}. Rules change, so always check the program's site.")
         st.dataframe(
             [{"Program": p["name"], "Type": KIND_LABEL[p["kind"]], "Where": p["region"],
-              "Website": p["website"], "Source": p["source_url"]} for p in PROGRAMS],
+              "Website": p["website"] or None, "Source": p["source_url"]} for p in PROGRAMS],
             width="stretch", hide_index=True,
             column_config={"Website": st.column_config.LinkColumn(display_text="Open ↗"),
                            "Source": st.column_config.LinkColumn(display_text="Source ↗")},

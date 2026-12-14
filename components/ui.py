@@ -177,3 +177,6 @@ def org_card(org, key, city=None, open_requests=None, details=True):
                       kwargs={"org_id": org["id"], "city": city})
         elif org["website"]:
             st.link_button("Visit their website ↗", org["website"], width="stretch")
+        elif org["source_url"]:
+            st.link_button("Read about it ↗", org["source_url"], width="stretch",
+                           help="This program has no website of its own. This is a news report about it.")

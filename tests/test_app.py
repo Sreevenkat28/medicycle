@@ -243,3 +243,10 @@ def test_availability_filters():
     assert "2" in md(at)
     at.selectbox(key="avail_city").select("Chennai, India").run()
     assert "1 listing(s)." in text(at.caption)
+
+
+def test_program_without_website_links_to_report():
+    at = open_page("explore")
+    at.selectbox(key="org_city").select("Kochi, India").run()
+    labels = [b.label for b in at.get("link_button")]
+    assert labels[0] == "Read about it ↗"

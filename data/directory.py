@@ -124,13 +124,13 @@ PROGRAMS = [
         "name": "NHS community pharmacy returns",
         "kind": DISPOSE, "country": "United Kingdom", "coverage": "national",
         "region": "United Kingdom (community pharmacies)", "lat": 54.0, "lon": -2.5,
-        "description": "NHS guidance: take unused or out-of-date medicines to a community pharmacy rather "
-                       "than binning or flushing them.",
-        "accepts": "Unused or out-of-date medicines and inhalers.",
-        "how_to": "Take them to any community pharmacy, without outer cardboard or paper bags.",
-        "website": "https://nhssomerset.nhs.uk/medicines-waste-homepage/medicines-waste-for-patients/",
+        "description": "NHS advice: if your medicine is out of date or unwanted, don't put it in the bin or "
+                       "flush it — take it to your pharmacy to be disposed of safely.",
+        "accepts": "Out-of-date or unwanted medicines, including inhalers.",
+        "how_to": "Take them to your local pharmacy.",
+        "website": "https://www.nhs.uk/nhs-services/pharmacies/how-pharmacies-can-help/",
         "min_months": 0,
-        "source_url": "https://nhssomerset.nhs.uk/medicines-waste-homepage/medicines-waste-for-patients/",
+        "source_url": "https://www.nhs.uk/nhs-services/pharmacies/how-pharmacies-can-help/",
     },
     {
         "name": "nPROUD (Kerala Drugs Control Department)",
@@ -139,8 +139,9 @@ PROGRAMS = [
         "description": "Kerala government program (launched 2025) to collect unused and expired medicines "
                        "from homes for safe disposal.",
         "accepts": "Unused and expired household medicines.",
-        "how_to": "Use the blue collection boxes or scheduled home collection where the program runs.",
-        "website": "https://medicaldialogues.in/news/industry/pharma/kerala-health-minister-veena-george-to-inaugurate-first-ever-project-on-collection-disposal-of-expired-medicines-143709",
+        "how_to": "Use the blue collection boxes or scheduled home collection where the program runs. It has "
+                  "no website of its own; ask your local health office or pharmacy for details.",
+        "website": "",  # no official website found; the card links to a news report instead
         "min_months": 0,
         "source_url": "https://medicaldialogues.in/news/industry/pharma/kerala-health-minister-veena-george-to-inaugurate-first-ever-project-on-collection-disposal-of-expired-medicines-143709",
     },

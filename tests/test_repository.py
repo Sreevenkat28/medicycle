@@ -22,7 +22,8 @@ def make(ref="DON-T0000001"):
 def test_directory_synced_real_and_idempotent():
     orgs = repository.list_organizations()
     assert len(orgs) == len(PROGRAMS) and all(o["source"] == "directory" for o in orgs)
-    assert all(o["source_url"].startswith("https://") and o["website"].startswith("https://") for o in orgs)
+    assert all(o["source_url"].startswith("https://") for o in orgs)
+    assert all(o["website"] == "" or o["website"].startswith("https://") for o in orgs)
     assert not any("sample" in (o["name"] + o["description"]).lower() for o in orgs)
     initialize_database()
     assert len(repository.list_organizations()) == len(PROGRAMS)
