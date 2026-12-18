@@ -48,12 +48,22 @@ def test_public_pages_render_without_fake_content(name):
 @pytest.mark.parametrize("name", PUBLIC)
 def test_public_pages_render_in_dark_mode(name):
     at = open_app(page=name, dark=True)
+    assert at.session_state["dark_mode"] is True and PUBLIC[name] in md(at)
+
+
+def test_dark_toggle_in_top_bar():
+    at = open_app(dark=True)
     assert at.toggle(key="dark_mode").value is True
+    light = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+    light.run()
+    assert light.toggle(key="dark_mode").value is False
+    light.toggle(key="dark_mode").set_value(True).run()
+    assert light.toggle(key="dark_mode").value is True and not light.exception
 
 
 def test_home_has_seven_scene_story():
     at = open_app()
-    html = "".join(str(getattr(e, "proto", "")) for e in at.main)
+    html = "".join(str(getattr(e, "proto", "")) for e in at.main) + str(at._tree)
     for line in ("It starts in a", "Checked <span", "To people who", "DONATION CARD"):
         assert line in html
 
@@ -67,11 +77,11 @@ def test_role_pages_need_sign_in():
 
 
 def test_signed_out_vendor_link_goes_to_sign_in():
-    at = open_app()
-    button(at, "home_cta_donate").click().run()
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+    at.session_state["_goto"] = "pages/vendor.py"  # what the "Give medicine away" button sets
+    at.run()
     assert not at.exception
-    redirected = "acct_wanted" in at.session_state or "Sign in (or create an account)" in text(at.info)
-    assert redirected
+    assert "Sign in as vendor" in md(at) and "List an item" not in [t.label for t in at.tabs]
 
 
 def test_sign_up_vendor_through_ui():

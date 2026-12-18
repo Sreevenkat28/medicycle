@@ -6,6 +6,7 @@ scrolling. Motion is eased with frame-rate-independent damping, heavy SVG filter
 pauses while the story is off screen. Only real numbers (cities, countries, programs) are shown."""
 import json
 
+import streamlit as st
 import streamlit.components.v1 as components
 
 from services.geo import CITIES
@@ -372,4 +373,7 @@ def render(program_count, dark=False):
             .replace("__CITIES__", str(len(CITIES)))
             .replace("__COUNTRIES__", str(countries))
             .replace("__PROGRAMS__", str(program_count)))
-    components.html(html, height=HEIGHT, scrolling=True)
+    if hasattr(st, "iframe"):  # Streamlit 1.5x+: components.html is deprecated
+        st.iframe(html, height=HEIGHT)
+    else:
+        components.html(html, height=HEIGHT, scrolling=True)

@@ -234,6 +234,13 @@ div[role="radiogroup"] label:has(input:checked) * { color: #000 !important; }
 .mc-stepper .dot { background: #2C2C2E; color: #F5F5F7; } .mc-stepper .bar { background: #2C2C2E; }
 .mc-footer { color: #6E6E73 !important; border-color: #2C2C2E !important; }
 [data-testid="stAlert"] { background: #1C1C1E !important; }
+.mc-card-body { color: #D1D1D6 !important; }
+/* Streamlit 1.5x+ selectboxes (react-aria) */
+.react-aria-ComboBox [role="group"], .react-aria-ComboBox input, [data-testid="stSelectbox"] [role="group"],
+[data-testid="stMultiSelect"] [role="group"] { background: #1C1C1E !important; color: #F5F5F7 !important;
+  border-color: #3A3A3C !important; }
+[role="listbox"], [role="listbox"] [role="option"] { background: #1C1C1E !important; color: #F5F5F7 !important; }
+[role="listbox"] [role="option"]:hover, [role="listbox"] [role="option"][data-focused] { background: #2C2C2E !important; }
 .stButton > button[kind="primary"], [data-testid="stFormSubmitButton"] > button[kind="primaryFormSubmit"] {
   background: linear-gradient(135deg, #216477, #2E8C7A) !important; color: #FFFFFF !important; }
 .stButton > button[kind="primary"] p, [data-testid="stFormSubmitButton"] > button[kind="primaryFormSubmit"] p { color: #FFFFFF !important; }
