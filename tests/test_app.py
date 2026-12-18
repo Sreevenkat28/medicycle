@@ -4,7 +4,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from data import repository
-from services import ngo_service
+from services import auth_service, ngo_service
 from tests.helpers import (ADMIN_PASSWORD, PASSWORD, admin, org_account, stocked, submit, vendor)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -268,3 +268,51 @@ def test_needs_link_to_vendor_page():
     button(at, f"req_offer_{rid}").click().run()
     at.switch_page("pages/vendor.py").run()
     assert at.text_input(key="ven_medicine").value == "Cetirizine"
+
+
+# ---- password reset ------------------------------------------------------------
+def test_sign_up_shows_recovery_code_once():
+    at = open_app(page="account")
+    p = "acct_new_vendor"
+    for k, v in (("user", "codeuser"), ("name", "Code User"), ("pw", PASSWORD), ("pw2", PASSWORD)):
+        at.text_input(key=f"{p}_{k}").set_value(v)
+    button(at, f"{p}_create").click().run()
+    assert "Save your recovery code" in md(at)
+    code = at.code[0].value
+    assert len(code) == 19
+    button(at, "acct_code_done").click().run()
+    assert "Save your recovery code" not in md(at)
+
+
+def test_forgot_password_through_ui():
+    code = auth_service.sign_up("forgetful", "Forgetful", PASSWORD, PASSWORD, True, False)["recovery_code"]
+    at = open_app(page="account")
+    p = "acct_vendor_forgot"
+    at.text_input(key=f"{p}_user").set_value("forgetful")
+    at.text_input(key=f"{p}_code").set_value(code)
+    at.text_input(key=f"{p}_pw").set_value("a-new-password-1")
+    at.text_input(key=f"{p}_pw2").set_value("a-new-password-1")
+    button(at, f"{p}_btn").click().run()
+    assert "Password changed" in text(at.success)
+    assert at.code[0].value != code  # a fresh recovery code is shown
+    assert auth_service.sign_in("forgetful", "a-new-password-1")["ok"]
+
+
+def test_change_password_through_ui():
+    v = vendor()
+    at = open_app(v, page="account")
+    at.text_input(key="acct_cp_old").set_value(PASSWORD)
+    at.text_input(key="acct_cp_new").set_value("another-password-9")
+    at.text_input(key="acct_cp_new2").set_value("another-password-9")
+    button(at, "acct_cp_btn").click().run()
+    assert "Password changed." in text(at.success)
+
+
+def test_admin_makes_reset_code_through_ui(monkeypatch):
+    a = admin(monkeypatch)
+    v = vendor()
+    at = open_app(a, page="admin")
+    at.selectbox(key="adm_reset_target").select(v)
+    button(at, "adm_reset_btn").click().run()
+    code = at.code[0].value
+    assert auth_service.reset_password("vendor1", code, "fresh-password-77", "fresh-password-77")["ok"]

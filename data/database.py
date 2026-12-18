@@ -16,7 +16,7 @@ from data.directory import LAST_CHECKED, PROGRAMS
 logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "medicycle.db"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def get_db_path():
@@ -53,6 +53,9 @@ _TABLES = [
         is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
         failed_logins INTEGER NOT NULL DEFAULT 0,
         locked_until TEXT,
+        recovery_hash TEXT,
+        reset_hash TEXT,
+        reset_expires TEXT,
         created_at TEXT NOT NULL
     )
     """,
@@ -169,7 +172,13 @@ _ALL_TABLES = ("issues", "donation_events", "donation_photos", "donations", "don
 def _migrate(conn):
     """Older versions held only demo or anonymous test data (no accounts), so they are dropped."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version < SCHEMA_VERSION:
+    if version == 3:  # v4 only adds password-recovery columns: keep accounts and items
+        existing = {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}
+        for column in ("recovery_hash", "reset_hash", "reset_expires"):
+            if existing and column not in existing:
+                conn.execute(f"ALTER TABLE accounts ADD COLUMN {column} TEXT")
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    elif version < SCHEMA_VERSION:
         conn.execute("PRAGMA foreign_keys = OFF")
         for table in _ALL_TABLES:
             conn.execute(f"DROP TABLE IF EXISTS {table}")

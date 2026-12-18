@@ -40,8 +40,9 @@ FAQ = [
      "Many countries don't allow medicines to be passed on. Use a safe take-back program instead. Most "
      "pharmacies will take medicines back. Never flush them or put them in household rubbish."),
     ("I forgot my password.",
-     "Passwords are stored only as a scrambled hash, so they can't be recovered. Create a new account, or ask an "
-     "admin to help move your items."),
+     "On Sign in, open **Forgot password?** and enter your username plus the recovery code you got when you "
+     "signed up. Lost the code too? Ask a MediCycle admin for a one-time reset code (valid for 24 hours). "
+     "MediCycle never stores your password itself, only a scrambled hash, so nobody can look it up."),
     ("How do I suggest a program or report a problem?",
      "Open an issue on the project's GitHub repository with a link to the program's official page."),
 ]

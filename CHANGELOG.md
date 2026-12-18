@@ -1,5 +1,14 @@
 # Changelog and deviations from the specification
 
+## 0.6.1 — Password reset
+
+- **Recovery code** given at sign-up (shown once, stored hashed). **Forgot password?** on Sign in resets the
+  password with the username and code, then gives out a fresh code.
+- **Admin reset codes**: one-time and valid for 24 hours, for people who lost their recovery code.
+- **My account → Security**: change your password or make a new recovery code.
+- Wrong codes count toward the sign-in lockout. The admin password still comes from the secret.
+- Schema v4 adds the recovery columns in place, so accounts from v3 are kept.
+
 ## 0.6.0 — Accounts, admin review, returns, dark mode
 
 - **Three roles**: vendor (gives medicine), organization (receives medicine) and admin. One account can be

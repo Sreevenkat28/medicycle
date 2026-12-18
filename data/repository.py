@@ -24,11 +24,13 @@ def create_account(record):
     with get_connection() as conn:
         cur = conn.execute(
             """
-            INSERT INTO accounts (username, display_name, password_hash, is_vendor, is_org, is_admin, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO accounts (username, display_name, password_hash, is_vendor, is_org, is_admin, recovery_hash,
+                                  created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (record["username"], record["display_name"], record["password_hash"], int(record["is_vendor"]),
-             int(record["is_org"]), int(record.get("is_admin", False)), record["created_at"]),
+             int(record["is_org"]), int(record.get("is_admin", False)), record.get("recovery_hash"),
+             record["created_at"]),
         )
         return cur.lastrowid
 
@@ -43,10 +45,37 @@ def get_account_auth(username):
     """For the sign-in check only: includes the password hash and lockout fields."""
     with get_connection() as conn:
         row = conn.execute(
-            f"SELECT {ACCOUNT_COLUMNS}, password_hash, failed_logins, locked_until FROM accounts WHERE username = ?",
+            f"SELECT {ACCOUNT_COLUMNS}, password_hash, failed_logins, locked_until, recovery_hash, reset_hash, "
+            "reset_expires FROM accounts WHERE username = ?",
             (username,),
         ).fetchone()
     return dict(row) if row else None
+
+
+def get_account_auth_by_id(account_id):
+    with get_connection() as conn:
+        row = conn.execute("SELECT username FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    return get_account_auth(row["username"]) if row else None
+
+
+def set_password(account_id, password_hash, recovery_hash=None):
+    """New password; clears lockout and any admin reset code. Replaces the recovery code when one is given."""
+    with get_connection() as conn:
+        conn.execute("UPDATE accounts SET password_hash = ?, failed_logins = 0, locked_until = NULL, "
+                     "reset_hash = NULL, reset_expires = NULL WHERE id = ?", (password_hash, account_id))
+        if recovery_hash:
+            conn.execute("UPDATE accounts SET recovery_hash = ? WHERE id = ?", (recovery_hash, account_id))
+
+
+def set_recovery_hash(account_id, recovery_hash):
+    with get_connection() as conn:
+        conn.execute("UPDATE accounts SET recovery_hash = ? WHERE id = ?", (recovery_hash, account_id))
+
+
+def set_reset_code(account_id, reset_hash, reset_expires):
+    with get_connection() as conn:
+        conn.execute("UPDATE accounts SET reset_hash = ?, reset_expires = ? WHERE id = ?",
+                     (reset_hash, reset_expires, account_id))
 
 
 def username_taken(username):

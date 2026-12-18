@@ -4,7 +4,7 @@ import streamlit as st
 from components import ui
 from components.session import current_account, has_role
 from data import repository
-from services import admin_service, donation_service
+from services import admin_service, auth_service, donation_service
 from services.auth_service import roles_of
 from services.workflow import ISSUE_KINDS, status_label
 
@@ -119,6 +119,35 @@ def orgs_tab(account):
                          kwargs={"note_key": f"adm_org_note_{o['id']}"})
 
 
+def _issue_code(account):
+    target = st.session_state.get("adm_reset_target")
+    res = auth_service.issue_reset_code(account["id"], target)
+    st.session_state["adm_reset_result"] = res
+
+
+def accounts_tab(account):
+    accounts = repository.list_accounts()
+    st.dataframe([{"Username": a["username"], "Name": a["display_name"],
+                   "Roles": ", ".join(roles_of(a)), "Joined": a["created_at"][:10]}
+                  for a in accounts], width="stretch", hide_index=True)
+    ui.section("Password help", "For someone who forgot their password and lost their recovery code.")
+    st.caption("Only do this after you're sure who you're talking to. The code works once, for 24 hours, and "
+               "lets them set a new password. Hand it over privately.")
+    people = {a["id"]: f"{a['username']} · {a['display_name']}" for a in accounts if not a["is_admin"]}
+    if not people:
+        st.caption("No accounts yet.")
+        return
+    a, b = st.columns([3, 1], vertical_alignment="bottom")
+    a.selectbox("Account", list(people), format_func=people.get, key="adm_reset_target")
+    b.button("Make reset code", key="adm_reset_btn", width="stretch", on_click=_issue_code, args=(account,))
+    res = st.session_state.pop("adm_reset_result", None)
+    if res and res["ok"]:
+        st.success(res["message"])
+        st.code(res["code"], language=None)
+    elif res:
+        st.error(" ".join(res["errors"]))
+
+
 def show():
     ui.strip()
     account = current_account()
@@ -146,9 +175,7 @@ def show():
     with tabs[3]:
         orgs_tab(account)
     with tabs[4]:
-        st.dataframe([{"Username": a["username"], "Name": a["display_name"],
-                       "Roles": ", ".join(roles_of(a)), "Joined": a["created_at"][:10]}
-                      for a in repository.list_accounts()], width="stretch", hide_index=True)
+        accounts_tab(account)
     ui.footer()
 
 

@@ -49,7 +49,20 @@ There's no admin sign-up. Set a secret and MediCycle creates the admin account (
 - **Streamlit Cloud**: App settings → Secrets → `MEDICYCLE_ADMIN_PASSWORD = "a-long-secret"` (10+ characters).
 - **Locally**: `export MEDICYCLE_ADMIN_PASSWORD=...` (optionally `MEDICYCLE_ADMIN_USERNAME`).
 
-Never commit the password. Passwords are hashed with PBKDF2-SHA256. After 5 failed sign-ins, an account
+Never commit the password. To change the admin password, change the secret and restart.
+
+### Password reset
+
+There is no email, so resets work without one:
+
+- At sign-up, everyone gets a one-time **recovery code**. **Forgot password?** (username + code) sets a
+  new password and gives out a new code.
+- Lost the code too? An admin can make a **reset code** (Admin → Accounts), valid once for 24 hours.
+- Signed-in users can change their password or get a new recovery code under **My account → Security**.
+
+Passwords and codes are hashed with PBKDF2-SHA256, and wrong codes count toward the sign-in lockout.
+
+Passwords are hashed with PBKDF2-SHA256. After 5 failed sign-ins, an account
 is locked for 15 minutes. Photos are re-encoded, which strips location data, and only admins and
 verified organizations can see them.
 
@@ -60,7 +73,7 @@ pages/        Streamlit UI (no SQL)
 components/   style (light + dark CSS), opening story (story.py), session (sign-in state), report form, ui building blocks
 services/     auth_service, admin_service, issue_service, photos, donation_service, ngo_service, validation, expiry, geo, workflow, availability
 data/         SQLite schema (database.py), queries (repository.py), real program directory (directory.py)
-tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (205 tests)
+tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (221 tests)
 ```
 
 ## Run locally

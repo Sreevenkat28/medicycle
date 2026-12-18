@@ -13,7 +13,7 @@ from services.expiry import BAND_30, BAND_90, BAND_EXPIRED, band, days_left, par
 from services.geo import distance_text
 from services.workflow import STATUS_MEANING, status_label, status_name
 
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.6.1"
 
 
 def strip():

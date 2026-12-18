@@ -41,8 +41,29 @@ def test_old_demo_schema_is_replaced(temp_db):
         conn.execute("CREATE TABLE IF NOT EXISTS legacy_marker (x)")
     initialize_database()
     with get_connection() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
     assert len(repository.list_organizations()) == len(PROGRAMS)
+
+
+def test_v3_upgrade_keeps_accounts(temp_db):
+    """v3 → v4 only adds recovery columns; existing accounts survive."""
+    import sqlite3
+    from data.database import get_db_path
+    initialize_database()
+    with get_connection() as conn:
+        conn.execute("DROP TABLE accounts")
+        conn.execute("""CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE
+            COLLATE NOCASE, display_name TEXT NOT NULL, password_hash TEXT NOT NULL, is_vendor INTEGER NOT NULL
+            DEFAULT 0, is_org INTEGER NOT NULL DEFAULT 0, is_admin INTEGER NOT NULL DEFAULT 0, failed_logins
+            INTEGER NOT NULL DEFAULT 0, locked_until TEXT, created_at TEXT NOT NULL)""")
+        conn.execute("INSERT INTO accounts (username, display_name, password_hash, created_at) "
+                     "VALUES ('old', 'Old', 'x', '2026-01-01')")
+        conn.execute("PRAGMA user_version = 3")
+    initialize_database()
+    auth = repository.get_account_auth("old")
+    assert auth["display_name"] == "Old" and auth["recovery_hash"] is None
+    with sqlite3.connect(get_db_path()) as raw:
+        assert raw.execute("PRAGMA user_version").fetchone()[0] == 4
 
 
 def test_create_records_event():

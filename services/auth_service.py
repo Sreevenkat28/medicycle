@@ -45,6 +45,34 @@ def check_password(password, stored):
 
 _DUMMY_HASH = hash_password("timing-equalizer")
 
+# Recovery and reset codes: 16 characters without look-alikes (0/O, 1/I/L), shown as XXXX-XXXX-XXXX-XXXX.
+_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+RESET_HOURS = 24
+
+
+def new_code():
+    raw = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(16))
+    return "-".join(raw[i:i + 4] for i in range(0, 16, 4))
+
+
+def _normal_code(code):
+    return re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+
+
+def _hash_code(code):
+    return hash_password(_normal_code(code))
+
+
+def _check_code(code, stored):
+    return bool(stored) and check_password(_normal_code(code), stored)
+
+
+def _check_new_password(new_password, new_again):
+    if len(new_password or "") < MIN_PASSWORD:
+        raise ServiceError(f"Choose a password of at least {MIN_PASSWORD} characters.")
+    if new_password != new_again:
+        raise ServiceError("The two passwords don't match.")
+
 
 def roles_of(account):
     return [r for r, flag in (("vendor", account["is_vendor"]), ("organization", account["is_org"]),
@@ -88,13 +116,15 @@ def sign_up(username, display_name, password, password_again, as_vendor, as_org,
     if as_org and repository.organization_name_taken(org["name"].strip()):
         raise ServiceError("An organization with that name is already listed.")
     created = _now().isoformat()
+    recovery_code = new_code()
     account_id = repository.create_account({
         "username": username, "display_name": display_name.strip(), "password_hash": hash_password(password),
-        "is_vendor": bool(as_vendor), "is_org": bool(as_org), "created_at": created,
+        "is_vendor": bool(as_vendor), "is_org": bool(as_org), "recovery_hash": _hash_code(recovery_code),
+        "created_at": created,
     })
     if as_org:
         _create_org(account_id, org, created)
-    return {"ok": True, "account_id": account_id}
+    return {"ok": True, "account_id": account_id, "recovery_code": recovery_code}
 
 
 def _create_org(account_id, org, created):
@@ -143,12 +173,91 @@ def sign_in(username, password):
     if auth["locked_until"] and datetime.fromisoformat(auth["locked_until"]) > now:
         raise ServiceError("Too many failed attempts. Try again in a few minutes.")
     if not check_password(password, auth["password_hash"]):
-        failed = auth["failed_logins"] + 1
-        locked = (now + timedelta(minutes=LOCK_MINUTES)).isoformat() if failed >= MAX_FAILED else None
-        repository.record_login_result(auth["id"], False, 0 if locked else failed, locked)
+        _record_failure(auth, now)
         raise ServiceError(generic)
     repository.record_login_result(auth["id"], True)
     return {"ok": True, "account_id": auth["id"]}
+
+
+def _record_failure(auth, now):
+    failed = auth["failed_logins"] + 1
+    locked = (now + timedelta(minutes=LOCK_MINUTES)).isoformat() if failed >= MAX_FAILED else None
+    repository.record_login_result(auth["id"], False, 0 if locked else failed, locked)
+
+
+@safe
+def reset_password(username, code, new_password, new_again):
+    """Forgot password: username + recovery code (or a reset code from an admin) → new password.
+    Wrong codes count towards the same lockout as sign-in. Returns a fresh recovery code."""
+    generic = "That username and code don't match."
+    _check_new_password(new_password, new_again)
+    auth = repository.get_account_auth((username or "").strip())
+    if auth is None:
+        check_password("x", _DUMMY_HASH)
+        raise ServiceError(generic)
+    if auth["is_admin"]:
+        raise ServiceError("Admin passwords are changed through the MEDICYCLE_ADMIN_PASSWORD secret.")
+    now = _now()
+    if auth["locked_until"] and datetime.fromisoformat(auth["locked_until"]) > now:
+        raise ServiceError("Too many failed attempts. Try again in a few minutes.")
+    by_recovery = _check_code(code, auth["recovery_hash"])
+    by_reset = (not by_recovery and auth["reset_expires"] and datetime.fromisoformat(auth["reset_expires"]) > now
+                and _check_code(code, auth["reset_hash"]))
+    if not (by_recovery or by_reset):
+        _record_failure(auth, now)
+        raise ServiceError(generic)
+    recovery_code = new_code()
+    repository.set_password(auth["id"], hash_password(new_password), _hash_code(recovery_code))
+    logger.info("Password reset for account %s (%s)", auth["id"], "recovery code" if by_recovery else "admin code")
+    return {"ok": True, "account_id": auth["id"], "recovery_code": recovery_code,
+            "message": "Password changed. You can sign in with it now."}
+
+
+@safe
+def change_password(account_id, current, new_password, new_again):
+    auth = repository.get_account_auth_by_id(account_id)
+    if auth is None:
+        raise ServiceError("Sign in first.")
+    if auth["is_admin"]:
+        raise ServiceError("Admin passwords are changed through the MEDICYCLE_ADMIN_PASSWORD secret.")
+    if not check_password(current, auth["password_hash"]):
+        raise ServiceError("Your current password isn't right.")
+    _check_new_password(new_password, new_again)
+    if new_password == current:
+        raise ServiceError("Choose a password you haven't just used.")
+    repository.set_password(account_id, hash_password(new_password))
+    return {"ok": True, "message": "Password changed."}
+
+
+@safe
+def regenerate_recovery_code(account_id, current):
+    auth = repository.get_account_auth_by_id(account_id)
+    if auth is None:
+        raise ServiceError("Sign in first.")
+    if not check_password(current, auth["password_hash"]):
+        raise ServiceError("Your current password isn't right.")
+    code = new_code()
+    repository.set_recovery_hash(account_id, _hash_code(code))
+    return {"ok": True, "recovery_code": code, "message": "New recovery code made. The old one no longer works."}
+
+
+@safe
+def issue_reset_code(admin_id, account_id):
+    """Admin only: a one-time code, valid for 24 hours, to hand to someone who lost their recovery code."""
+    admin = repository.get_account(admin_id)
+    if not (admin and admin["is_admin"]):
+        raise ServiceError("Only admins can do that.")
+    target = repository.get_account(account_id)
+    if target is None:
+        raise ServiceError("That account doesn't exist.")
+    if target["is_admin"]:
+        raise ServiceError("Admin passwords are changed through the MEDICYCLE_ADMIN_PASSWORD secret.")
+    code = new_code()
+    expires = (_now() + timedelta(hours=RESET_HOURS)).isoformat()
+    repository.set_reset_code(account_id, _hash_code(code), expires)
+    logger.info("Admin %s issued a reset code for account %s", admin_id, account_id)
+    return {"ok": True, "code": code, "username": target["username"], "expires": expires,
+            "message": f"Reset code for {target['username']} made. It works once, for {RESET_HOURS} hours."}
 
 
 def _secret(name):
