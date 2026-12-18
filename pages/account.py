@@ -99,7 +99,7 @@ def _door(role):
     left, right = st.columns(2, gap="large")
     with left, st.container(border=True):
         ui.card_title(f"Sign in as {title.lower()}")
-        st.text_input("Username", key=f"acct_{role}_user")
+        st.text_input("Admin email" if role == "admin" else "Username", key=f"acct_{role}_user")
         st.text_input("Password", type="password", key=f"acct_{role}_pw")
         st.button("Sign in", type="primary", key=f"acct_{role}_login", width="stretch",
                   on_click=_do_sign_in, args=(role,))
@@ -111,8 +111,8 @@ def _door(role):
         if role == "admin":
             with st.container(border=True):
                 ui.card_title("No sign-up for admins")
-                st.write("Admin accounts are set up by the MediCycle team with a secret password, so nobody can "
-                         "make themselves an admin.")
+                st.write("MediCycle has one admin account, set up by the owner with a secret password, so nobody "
+                         "can make themselves an admin.")
             return
         with st.container(border=True):
             p = f"acct_new_{role}"

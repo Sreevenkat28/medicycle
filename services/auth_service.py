@@ -111,7 +111,7 @@ def sign_up(username, display_name, password, password_again, as_vendor, as_org,
     if errors:
         return {"ok": False, "errors": errors}
     username = username.strip()
-    if repository.username_taken(username) or username.lower() == ADMIN_USERNAME_DEFAULT:
+    if repository.username_taken(username) or username.lower() in {ADMIN_USERNAME_DEFAULT, admin_username().lower()}:
         raise ServiceError("That username is taken. Choose another one.")
     if as_org and repository.organization_name_taken(org["name"].strip()):
         raise ServiceError("An organization with that name is already listed.")
@@ -271,15 +271,22 @@ def _secret(name):
         return None
 
 
+def admin_username():
+    """The one admin sign-in, e.g. the owner's email, from the MEDICYCLE_ADMIN_USERNAME secret (kept out of the
+    public repo). Falls back to "admin"."""
+    return (_secret("MEDICYCLE_ADMIN_USERNAME") or ADMIN_USERNAME_DEFAULT).strip().lower()
+
+
 def ensure_admin():
-    """Create or update the admin account from MEDICYCLE_ADMIN_PASSWORD. Returns True if an admin exists."""
+    """Create or update the single admin account from MEDICYCLE_ADMIN_USERNAME / MEDICYCLE_ADMIN_PASSWORD.
+    Any other admin account is retired. Returns True if an admin exists."""
     password = _secret("MEDICYCLE_ADMIN_PASSWORD")
     if not password:
         return any(a["is_admin"] for a in repository.list_accounts())
     if len(password) < MIN_PASSWORD:
         logger.warning("MEDICYCLE_ADMIN_PASSWORD is too short; admin not configured")
         return False
-    username = _secret("MEDICYCLE_ADMIN_USERNAME") or ADMIN_USERNAME_DEFAULT
+    username = admin_username()
     key = (str(repository.get_db_path_marker()), username, hashlib.sha256(password.encode()).hexdigest())
     if _ADMIN_READY.get(key):
         return True
@@ -289,6 +296,7 @@ def ensure_admin():
         return False
     if not (auth and check_password(password, auth["password_hash"])):
         repository.upsert_admin(username, "MediCycle admin", hash_password(password), _now().isoformat())
+    repository.retire_other_admins(repository.get_account_auth(username)["id"])
     _ADMIN_READY[key] = True
     return True
 

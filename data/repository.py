@@ -123,6 +123,13 @@ def upsert_admin(username, display_name, password_hash, created_at):
         return cur.lastrowid
 
 
+def retire_other_admins(keep_id):
+    """Only one admin: any other admin account loses the role and can no longer sign in."""
+    with get_connection() as conn:
+        conn.execute("UPDATE accounts SET is_admin = 0, password_hash = 'disabled', reset_hash = NULL, "
+                     "recovery_hash = NULL WHERE is_admin = 1 AND id != ?", (keep_id,))
+
+
 def list_accounts():
     with get_connection() as conn:
         rows = conn.execute(f"SELECT {ACCOUNT_COLUMNS} FROM accounts ORDER BY id").fetchall()
