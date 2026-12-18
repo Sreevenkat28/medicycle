@@ -4,9 +4,21 @@ from components import ui
 from data.directory import KIND_LABEL, LAST_CHECKED, PROGRAMS
 
 FAQ = [
-    ("Does registering a donation card mean it's accepted?",
-     "No. Registering lists the item. Offering asks one organization on MediCycle. Only that organization can "
-     "accept, and it arranges any handover itself."),
+    ("Can I sell medicine on MediCycle?",
+     "No. Everything on MediCycle is a free donation. In most countries only licensed pharmacies may sell "
+     "medicine, so selling between people would be illegal. Nothing on MediCycle has a price."),
+    ("Why do I need an account?",
+     "So items, offers, problem reports and returns can be tied to a real vendor or organization. One account can be "
+     "both a vendor and an organization. We only ask for a username, a display name and a password."),
+    ("Who are the admins?",
+     "MediCycle team members. They check every item's details and photos before it goes into stock, verify "
+     "organizations, and decide on problem reports and return requests. Nobody can sign up as an admin."),
+    ("Does listing an item mean it's accepted?",
+     "No. An admin checks it first, then a verified organization decides whether to claim it. The organization "
+     "arranges any handover itself."),
+    ("Something's wrong with an item. What do I do?",
+     "Open the item on your Vendor or Organization page and use “Report a problem or request a return”. An admin "
+     "reviews it. An approved return marks the item returned; a confirmed problem takes it out of stock."),
     ("Are the programs in the directory real?",
      f"Yes. Each one is a real, publicly documented program, listed from its own website or an official or "
      f"press source (see the Sources tab). We last checked them on {LAST_CHECKED}. MediCycle isn't affiliated "
@@ -15,8 +27,8 @@ FAQ = [
      "Those programs haven't joined MediCycle, so they wouldn't see your offer. Use the link on their card. "
      "Organizations that join MediCycle can receive offers and post requests here."),
     ("Who are the organizations marked “On MediCycle”?",
-     "Organizations that registered themselves. MediCycle doesn't verify them yet, and the label says so. "
-     "Check who they are before handing anything over."),
+     "Organizations with an organization account that a MediCycle admin has verified. Unverified organizations "
+     "can't claim items or receive offers."),
     ("Why are there four checks on the form?",
      "They screen out items organizations generally can't take: opened or damaged packs, items needing "
      "refrigeration, controlled substances and recalled products. They're your declarations, not a safety "
@@ -27,8 +39,9 @@ FAQ = [
     ("Donating isn't allowed where I live. What now?",
      "Many countries don't allow medicines to be passed on. Use a safe take-back program instead. Most "
      "pharmacies will take medicines back. Never flush them or put them in household rubbish."),
-    ("I lost my manage code.",
-     "It's stored only as a scrambled hash, so it can't be recovered. Register the item again."),
+    ("I forgot my password.",
+     "Passwords are stored only as a scrambled hash, so they can't be recovered. Create a new account, or ask an "
+     "admin to help move your items."),
     ("How do I suggest a program or report a problem?",
      "Open an issue on the project's GitHub repository with a link to the program's official page."),
 ]
@@ -60,16 +73,25 @@ def show():
 
     with tabs[1]:
         ui.section("For donors", "From your shelf to someone who needs it.")
-        ui.steps([("Fill out a card", "Name, form, quantity, expiry month, plus four quick checks."),
-                  ("Save your code", "Your manage code is shown once. It lets you manage the donation."),
-                  ("Find the right place", "Offer it to an organization on MediCycle, or use a real program "
-                                           "near you."),
-                  ("Follow along", "They accept or decline. If accepted, they arrange the handover.")])
-        ui.section("For organizations", "Join, ask, decide, receive.")
-        ui.steps([("Join", "Create your listing with a password. It's free."),
-                  ("Post requests", "Tell donors what you need and how urgently."),
-                  ("Review offers", "Accept or decline each offer. Your rules, your call."),
-                  ("Record receipt", "Mark items as received once they arrive.")])
+        ui.section("For vendors", "From your shelf to someone who needs it.",
+                   "A vendor is anyone giving medicine away. It's always free.")
+        ui.steps([("Sign up", "Create a vendor account: a username, display name and password."),
+                  ("Fill out a card", "Medicine, quantity, expiry month, batch number, photos, and four checks."),
+                  ("Admin check", "An admin checks the details and photos, then puts it in stock (or tells you "
+                                  "what to fix)."),
+                  ("Claimed", "A verified organization claims it, or you offer it to one. They arrange handover.")])
+        ui.section("For organizations", "Join, get verified, claim.")
+        ui.steps([("Sign up", "Create an organization account with your organization's details."),
+                  ("Get verified", "An admin verifies your organization."),
+                  ("Claim & request", "Claim checked items from stock, answer offers and post what you need."),
+                  ("Record receipt", "Mark items as received. Report problems or request returns in the app.")])
+        ui.section("Expiry dates", "Reading an expiry date.")
+        st.markdown(
+            "- A date with only a month and year (like **EXP 2027-08**) usually means the medicine is good through "
+            "the **end of that month**, if stored as the pack says.\n"
+            "- MediCycle shows the days left on every item and removes items automatically once their month ends.\n"
+            "- Organizations can ask for a minimum time left (for example, 3 months) so they can use it in time.\n"
+            "- The batch (lot) number, printed near the expiry date, is how recalls are tracked. Adding it helps.")
         st.warning("Registering or offering a medicine does not mean it is eligible, accepted, safe or approved. "
                    "Rules differ between organizations and countries.")
 
@@ -112,17 +134,18 @@ def show():
         a, b, c = st.columns(3, gap="medium")
         with a.container(border=True):
             ui.card_title("What we store")
-            st.markdown("- Medicine details on your donation card\n"
-                        "- Your reference code and a *hash* of your manage code\n"
-                        "- Organizations' public listing and a *hash* of their password\n"
-                        "- Status changes with timestamps")
+            st.markdown("- Your username, display name and a *hash* of your password\n"
+                        "- Item details and photos (re-saved without location data)\n"
+                        "- Organizations' public details\n"
+                        "- Status changes, reports and admin notes with timestamps")
         with b.container(border=True):
             ui.card_title("What you must not enter")
             st.markdown("- Names, addresses, phone numbers, emails\n- Patient, prescription or diagnosis details\n"
                         "- Photos or documents")
         with c.container(border=True):
             ui.card_title("Good to know")
-            st.markdown("- No donor accounts, analytics or ads\n- Listings are visible to everyone\n"
+            st.markdown("- No email or phone number needed\n- No analytics or ads\n"
+                        "- Photos are seen only by admins and verified organizations\n"
                         "- The hosted database can be reset when the app restarts")
 
     with tabs[6]:
@@ -130,12 +153,14 @@ def show():
         _, mid, _ = st.columns([1, 3, 1])
         with mid:
             st.markdown(
+                "1. MediCycle is for free donations only. Selling, buying or pricing medicine is not allowed.\n"
                 "1. MediCycle is a free coordination tool. It is not a pharmacy, clinic, prescriber, dispensing "
                 "service, or authority on whether a medicine may be donated or redistributed.\n"
                 "2. Nothing here is medical, pharmaceutical or legal advice.\n"
                 "3. Programs in the directory are independent. MediCycle is not affiliated with them and does "
                 "not act for them. Their own rules always apply.\n"
-                "4. Organizations marked “On MediCycle” registered themselves and are not verified by MediCycle.\n"
+                "4. Organizations marked “On MediCycle” were verified by a MediCycle admin. Verification is a basic "
+                "check, not a guarantee.\n"
                 "5. Registering or offering a medicine is never acceptance, and never permission to hand over, "
                 "collect, store, ship or dispense it. Only the receiving organization decides.\n"
                 "6. MediCycle never takes custody of medicine. Any handover happens outside MediCycle.\n"

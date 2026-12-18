@@ -6,17 +6,17 @@ from data import repository
 from data.database import get_connection, initialize_database
 from data.directory import PROGRAMS
 from services.workflow import DONATION_STATUSES, DONATION_TRANSITIONS
-from tests.helpers import member
+from tests.helpers import org_account, vendor
 
 NOW = "2026-12-14T00:00:00+00:00"
 
 
-def make(ref="DON-T0000001"):
+def make(ref="MED-T0000001"):
     return repository.create_donation({
-        "reference_code": ref, "manage_hash": "h", "medicine_name": "X", "strength": "",
+        "reference_code": ref, "vendor_account_id": vendor(), "medicine_name": "X", "strength": "",
         "dosage_form": "Tablet", "quantity": 1, "city": "Hyderabad, India", "expiry_month": "2030-01",
-        "created_at": NOW,
-    })
+        "batch_number": "", "manufacturer": "", "created_at": NOW,
+    }, [b"img"])
 
 
 def test_directory_synced_real_and_idempotent():
@@ -30,38 +30,43 @@ def test_directory_synced_real_and_idempotent():
 
 
 def test_password_hash_never_listed():
-    member()
+    org_account()
+    assert all("password_hash" not in a for a in repository.list_accounts())
     assert all("password_hash" not in o for o in repository.list_organizations())
 
 
 def test_old_demo_schema_is_replaced(temp_db):
     with get_connection() as conn:
-        conn.execute("PRAGMA user_version = 1")
+        conn.execute("PRAGMA user_version = 2")
         conn.execute("CREATE TABLE IF NOT EXISTS legacy_marker (x)")
     initialize_database()
     with get_connection() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
     assert len(repository.list_organizations()) == len(PROGRAMS)
 
 
 def test_create_records_event():
     d = make()
-    assert repository.get_donation(d)["status"] == "LISTED"
+    assert repository.get_donation(d)["status"] == "SUBMITTED"
     ev = repository.list_donation_events(d)
-    assert len(ev) == 1 and ev[0]["new_status"] == "LISTED"
+    assert len(ev) == 1 and ev[0]["new_status"] == "SUBMITTED"
+    assert repository.list_photos(d) == [b"img"]
 
 
 def test_unique_reference():
-    make("DON-SAME")
+    make("MED-SAME")
     with pytest.raises(sqlite3.IntegrityError):
-        make("DON-SAME")
+        make("MED-SAME")
 
 
 @pytest.mark.parametrize("sql", [
-    "INSERT INTO donations (reference_code, manage_hash, medicine_name, dosage_form, quantity, city,"
-    " expiry_month, status, created_at, updated_at) VALUES ('A','h','x','t',1,'c','2030-01','APPROVED','n','n')",
-    "INSERT INTO donations (reference_code, manage_hash, medicine_name, dosage_form, quantity, city,"
-    " expiry_month, created_at, updated_at) VALUES ('B','h','x','t',0,'c','2030-01','n','n')",
+    "INSERT INTO donations (reference_code, vendor_account_id, medicine_name, dosage_form, quantity, city,"
+    " expiry_month, status, created_at, updated_at) VALUES ('A',1,'x','t',1,'c','2030-01','SOLD','n','n')",
+    "INSERT INTO donations (reference_code, vendor_account_id, medicine_name, dosage_form, quantity, city,"
+    " expiry_month, created_at, updated_at) VALUES ('B',1,'x','t',0,'c','2030-01','n','n')",
+    "INSERT INTO donations (reference_code, vendor_account_id, medicine_name, dosage_form, quantity, city,"
+    " expiry_month, created_at, updated_at) VALUES ('C',999,'x','t',1,'c','2030-01','n','n')",
+    "INSERT INTO accounts (username, display_name, password_hash, is_admin, created_at) VALUES ('u','d','h',2,'n')",
     "INSERT INTO organizations (name, source, kind, description, country, coverage, region, lat, lon, accepts,"
     " last_checked, created_at) VALUES ('Z','fake','donate','d','c','local','r',0,0,'a','n','n')",
     "INSERT INTO donation_events (donation_id, new_status, actor_label, note, created_at) VALUES (999,'LISTED','a','b','c')",
@@ -72,9 +77,10 @@ def test_constraints(sql):
             conn.execute(sql)
 
 
-PATH = {"LISTED": [], "PENDING": ["PENDING"], "ACCEPTED": ["PENDING", "ACCEPTED"],
-        "DECLINED": ["PENDING", "DECLINED"], "COMPLETED": ["PENDING", "ACCEPTED", "COMPLETED"],
-        "WITHDRAWN": ["WITHDRAWN"], "EXPIRED": ["EXPIRED"]}
+PATH = {"SUBMITTED": [], "LISTED": ["LISTED"], "PENDING": ["LISTED", "PENDING"],
+        "ACCEPTED": ["LISTED", "ACCEPTED"], "DECLINED": ["LISTED", "PENDING", "DECLINED"],
+        "COMPLETED": ["LISTED", "ACCEPTED", "COMPLETED"], "REJECTED": ["REJECTED"],
+        "WITHDRAWN": ["WITHDRAWN"], "RETURNED": ["LISTED", "RETURNED"], "EXPIRED": ["EXPIRED"]}
 
 
 @pytest.mark.parametrize("old", DONATION_STATUSES)
@@ -83,7 +89,8 @@ def test_every_transition(old, new):
     d = make()
     org = repository.list_organizations()[0]["id"]
     for s in PATH[old]:
-        repository.transition_donation(d, s, "T", "n", NOW, organization_id=org if s == "PENDING" else None)
+        repository.transition_donation(d, s, "T", "n", NOW,
+                                       organization_id=org if s in ("PENDING", "ACCEPTED") else None)
     n_events = len(repository.list_donation_events(d))
     if new in DONATION_TRANSITIONS[old]:
         repository.transition_donation(d, new, "T", "n", NOW)
@@ -99,6 +106,7 @@ def test_every_transition(old, new):
 def test_clear_assignment_on_relist():
     d = make()
     org = repository.list_organizations()[0]["id"]
+    repository.transition_donation(d, "LISTED", "T", "n", NOW)
     repository.transition_donation(d, "PENDING", "T", "n", NOW, organization_id=org)
     repository.transition_donation(d, "DECLINED", "T", "n", NOW)
     repository.transition_donation(d, "LISTED", "T", "n", NOW, clear_assignment=True)
@@ -106,7 +114,7 @@ def test_clear_assignment_on_relist():
 
 
 def test_requests_crud_and_org_scope():
-    o1, o2 = member("Org One"), member("Org Two")
+    o1, o2 = org_account("one", "Org One")[1], org_account("two", "Org Two")[1]
     rid = repository.create_request(o1, "ORS", 5, "High", "", NOW)
     assert repository.list_requests("OPEN")[0]["id"] == rid
     with pytest.raises(ValueError):
@@ -116,9 +124,10 @@ def test_requests_crud_and_org_scope():
 
 
 def test_list_filters():
-    a, b = make("DON-A"), make("DON-B")
+    a, b = make("MED-A"), make("MED-B")
     org = repository.list_organizations()[0]["id"]
+    repository.transition_donation(b, "LISTED", "T", "n", NOW)
     repository.transition_donation(b, "PENDING", "T", "n", NOW, organization_id=org)
-    assert [d["id"] for d in repository.list_donations(["LISTED"])] == [a]
+    assert [d["id"] for d in repository.list_donations(["SUBMITTED"])] == [a]
     assert [d["id"] for d in repository.list_donations(org_id=org)] == [b]
-    assert repository.count_by_status() == {"LISTED": 1, "PENDING": 1}
+    assert repository.count_by_status() == {"SUBMITTED": 1, "PENDING": 1}

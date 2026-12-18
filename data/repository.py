@@ -1,29 +1,113 @@
 """Parameterized SQL only. Business rules live in services/."""
-from data.database import get_connection
-from services.workflow import DONATION_TRANSITIONS, REQUEST_STATUSES
+from data.database import get_connection, get_db_path
+from services.workflow import DONATION_TRANSITIONS, ISSUE_STATUSES, REQUEST_STATUSES
 
 DONATION_COLUMNS = (
-    "id, reference_code, medicine_name, strength, dosage_form, quantity, city, expiry_month, "
-    "status, organization_id, request_id, created_at, updated_at"
+    "d.id, d.reference_code, d.vendor_account_id, d.medicine_name, d.strength, d.dosage_form, d.quantity, "
+    "d.city, d.expiry_month, d.batch_number, d.manufacturer, d.status, d.review_note, d.organization_id, "
+    "d.request_id, d.created_at, d.updated_at"
 )
+PUBLIC_ORG_COLUMNS = (
+    "id, name, source, kind, description, country, coverage, region, lat, lon, accepts, how_to, "
+    "website, source_url, min_months_to_expiry, last_checked, verification, verification_note, "
+    "owner_account_id, created_at"
+)
+ACCOUNT_COLUMNS = "id, username, display_name, is_vendor, is_org, is_admin, created_at"
+
+
+def get_db_path_marker():
+    return get_db_path()
+
+
+# ---- accounts --------------------------------------------------------------
+def create_account(record):
+    with get_connection() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO accounts (username, display_name, password_hash, is_vendor, is_org, is_admin, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (record["username"], record["display_name"], record["password_hash"], int(record["is_vendor"]),
+             int(record["is_org"]), int(record.get("is_admin", False)), record["created_at"]),
+        )
+        return cur.lastrowid
+
+
+def get_account(account_id):
+    with get_connection() as conn:
+        row = conn.execute(f"SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def get_account_auth(username):
+    """For the sign-in check only: includes the password hash and lockout fields."""
+    with get_connection() as conn:
+        row = conn.execute(
+            f"SELECT {ACCOUNT_COLUMNS}, password_hash, failed_logins, locked_until FROM accounts WHERE username = ?",
+            (username,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def username_taken(username):
+    with get_connection() as conn:
+        return conn.execute("SELECT 1 FROM accounts WHERE username = ?", (username,)).fetchone() is not None
+
+
+def record_login_result(account_id, success, failed_logins=0, locked_until=None):
+    with get_connection() as conn:
+        if success:
+            conn.execute("UPDATE accounts SET failed_logins = 0, locked_until = NULL WHERE id = ?", (account_id,))
+        else:
+            conn.execute("UPDATE accounts SET failed_logins = ?, locked_until = ? WHERE id = ?",
+                         (failed_logins, locked_until, account_id))
+
+
+def set_account_roles(account_id, is_vendor=None, is_org=None):
+    sets, params = [], []
+    if is_vendor is not None:
+        sets.append("is_vendor = ?")
+        params.append(int(is_vendor))
+    if is_org is not None:
+        sets.append("is_org = ?")
+        params.append(int(is_org))
+    if not sets:
+        return
+    with get_connection() as conn:
+        conn.execute(f"UPDATE accounts SET {', '.join(sets)} WHERE id = ?", params + [account_id])
+
+
+def upsert_admin(username, display_name, password_hash, created_at):
+    with get_connection() as conn:
+        row = conn.execute("SELECT id FROM accounts WHERE username = ?", (username,)).fetchone()
+        if row:
+            conn.execute("UPDATE accounts SET password_hash = ?, is_admin = 1 WHERE id = ?",
+                         (password_hash, row["id"]))
+            return row["id"]
+        cur = conn.execute(
+            """
+            INSERT INTO accounts (username, display_name, password_hash, is_vendor, is_org, is_admin, created_at)
+            VALUES (?, ?, ?, 0, 0, 1, ?)
+            """,
+            (username, display_name, password_hash, created_at),
+        )
+        return cur.lastrowid
+
+
+def list_accounts():
+    with get_connection() as conn:
+        rows = conn.execute(f"SELECT {ACCOUNT_COLUMNS} FROM accounts ORDER BY id").fetchall()
+    return [dict(r) for r in rows]
 
 
 # ---- organizations -------------------------------------------------------
-PUBLIC_ORG_COLUMNS = (
-    "id, name, source, kind, description, country, coverage, region, lat, lon, accepts, how_to, "
-    "website, source_url, min_months_to_expiry, last_checked, created_at"
-)
-
-
-def list_organizations(source=None, kind=None):
+def list_organizations(source=None, kind=None, verification=None):
     query = f"SELECT {PUBLIC_ORG_COLUMNS} FROM organizations WHERE 1 = 1"
     params = []
-    if source:
-        query += " AND source = ?"
-        params.append(source)
-    if kind:
-        query += " AND kind = ?"
-        params.append(kind)
+    for column, value in (("source", source), ("kind", kind), ("verification", verification)):
+        if value:
+            query += f" AND {column} = ?"
+            params.append(value)
     with get_connection() as conn:
         rows = conn.execute(query + " ORDER BY name", params).fetchall()
     return [dict(r) for r in rows]
@@ -35,33 +119,43 @@ def get_organization(org_id):
     return dict(row) if row else None
 
 
+def get_organization_for_account(account_id):
+    with get_connection() as conn:
+        row = conn.execute(f"SELECT {PUBLIC_ORG_COLUMNS} FROM organizations WHERE owner_account_id = ?",
+                           (account_id,)).fetchone()
+    return dict(row) if row else None
+
+
 def organization_name_taken(name):
     with get_connection() as conn:
         return conn.execute("SELECT 1 FROM organizations WHERE name = ?", (name,)).fetchone() is not None
 
 
 def create_member_organization(record):
-    """Insert a self-registered organization. Returns the new id."""
+    """Insert an organization owned by an account; it starts pending admin verification."""
     with get_connection() as conn:
         cur = conn.execute(
             """
             INSERT INTO organizations (name, source, kind, description, country, coverage, region, lat, lon,
-                accepts, how_to, website, source_url, min_months_to_expiry, last_checked, password_hash, created_at)
-            VALUES (?, 'member', 'donate', ?, ?, 'local', ?, ?, ?, ?, '', ?, '', ?, ?, ?, ?)
+                accepts, how_to, website, source_url, min_months_to_expiry, last_checked, verification,
+                owner_account_id, created_at)
+            VALUES (?, 'member', 'donate', ?, ?, 'local', ?, ?, ?, ?, '', ?, '', ?, ?, 'pending', ?, ?)
             """,
             (record["name"], record["description"], record["country"], record["region"], record["lat"],
              record["lon"], record["accepts"], record["website"], record["min_months"], record["created_at"][:10],
-             record["password_hash"], record["created_at"]),
+             record["owner_account_id"], record["created_at"]),
         )
         return cur.lastrowid
 
 
-def get_member_password_hash(org_id):
-    """For the sign-in check only; never show it."""
+def set_organization_verification(org_id, verification, note):
     with get_connection() as conn:
-        row = conn.execute("SELECT password_hash FROM organizations WHERE id = ? AND source = 'member'",
-                           (org_id,)).fetchone()
-    return row["password_hash"] if row else None
+        cur = conn.execute(
+            "UPDATE organizations SET verification = ?, verification_note = ? WHERE id = ? AND source = 'member'",
+            (verification, note, org_id),
+        )
+        if cur.rowcount == 0:
+            raise ValueError("Organization not found.")
 
 
 # ---- requests --------------------------------------------------------------
@@ -122,52 +216,66 @@ def set_request_status(request_id, org_id, status):
 
 
 # ---- donations --------------------------------------------------------------
-def create_donation(record):
-    """Insert a LISTED donation plus its first event. Returns the new id."""
+def create_donation(record, photos):
+    """Insert a SUBMITTED donation, its photos and its first event in one transaction. Returns the id."""
     with get_connection() as conn:
         cur = conn.execute(
             """
-            INSERT INTO donations (reference_code, manage_hash, medicine_name, strength, dosage_form,
-                                   quantity, city, expiry_month, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'LISTED', ?, ?)
+            INSERT INTO donations (reference_code, vendor_account_id, medicine_name, strength, dosage_form,
+                quantity, city, expiry_month, batch_number, manufacturer, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', ?, ?)
             """,
-            (record["reference_code"], record["manage_hash"], record["medicine_name"],
-             record["strength"], record["dosage_form"], record["quantity"], record["city"],
-             record["expiry_month"], record["created_at"], record["created_at"]),
+            (record["reference_code"], record["vendor_account_id"], record["medicine_name"], record["strength"],
+             record["dosage_form"], record["quantity"], record["city"], record["expiry_month"],
+             record["batch_number"], record["manufacturer"], record["created_at"], record["created_at"]),
         )
         donation_id = cur.lastrowid
+        conn.executemany("INSERT INTO donation_photos (donation_id, image, created_at) VALUES (?, ?, ?)",
+                         [(donation_id, img, record["created_at"]) for img in photos])
         conn.execute(
             """
             INSERT INTO donation_events (donation_id, old_status, new_status, actor_label, note, created_at)
-            VALUES (?, NULL, 'LISTED', 'DONOR', 'Donation registered', ?)
+            VALUES (?, NULL, 'SUBMITTED', 'VENDOR', 'Submitted for admin check', ?)
             """,
             (donation_id, record["created_at"]),
         )
     return donation_id
 
 
+def update_donation_details(donation_id, record, photos=None):
+    """Replace a donation's editable details (and photos if given) — used when resubmitting."""
+    with get_connection() as conn:
+        conn.execute(
+            """
+            UPDATE donations SET medicine_name=?, strength=?, dosage_form=?, quantity=?, city=?, expiry_month=?,
+                   batch_number=?, manufacturer=? WHERE id = ?
+            """,
+            (record["medicine_name"], record["strength"], record["dosage_form"], record["quantity"],
+             record["city"], record["expiry_month"], record["batch_number"], record["manufacturer"], donation_id),
+        )
+        if photos:
+            conn.execute("DELETE FROM donation_photos WHERE donation_id = ?", (donation_id,))
+            conn.executemany("INSERT INTO donation_photos (donation_id, image, created_at) VALUES (?, ?, ?)",
+                             [(donation_id, img, record["created_at"]) for img in photos])
+
+
 def get_donation(donation_id):
     with get_connection() as conn:
-        row = conn.execute(f"SELECT {DONATION_COLUMNS} FROM donations WHERE id = ?", (donation_id,)).fetchone()
-    return dict(row) if row else None
-
-
-def get_donation_by_reference(reference_code):
-    """Includes manage_hash — for the service layer's code check only; never show it."""
-    with get_connection() as conn:
         row = conn.execute(
-            f"SELECT {DONATION_COLUMNS}, manage_hash FROM donations WHERE reference_code = ?",
-            (reference_code,),
+            f"""SELECT {DONATION_COLUMNS}, o.name AS organization_name, a.display_name AS vendor_name
+                FROM donations d LEFT JOIN organizations o ON o.id = d.organization_id
+                JOIN accounts a ON a.id = d.vendor_account_id WHERE d.id = ?""",
+            (donation_id,),
         ).fetchone()
     return dict(row) if row else None
 
 
-def list_donations(statuses=None, city=None, org_id=None):
+def list_donations(statuses=None, city=None, org_id=None, vendor_id=None):
     query = f"""
-        SELECT d.id, d.reference_code, d.medicine_name, d.strength, d.dosage_form, d.quantity,
-               d.city, d.expiry_month, d.status, d.organization_id, d.request_id,
-               d.created_at, d.updated_at, o.name AS organization_name
+        SELECT {DONATION_COLUMNS}, o.name AS organization_name, a.display_name AS vendor_name,
+               (SELECT COUNT(*) FROM donation_photos p WHERE p.donation_id = d.id) AS photo_count
         FROM donations d LEFT JOIN organizations o ON o.id = d.organization_id
+        JOIN accounts a ON a.id = d.vendor_account_id
         WHERE 1 = 1
     """
     params = []
@@ -180,28 +288,41 @@ def list_donations(statuses=None, city=None, org_id=None):
     if org_id is not None:
         query += " AND d.organization_id = ?"
         params.append(org_id)
+    if vendor_id is not None:
+        query += " AND d.vendor_account_id = ?"
+        params.append(vendor_id)
     query += " ORDER BY d.expiry_month ASC, d.id DESC"
     with get_connection() as conn:
         rows = conn.execute(query, params).fetchall()
     return [dict(r) for r in rows]
 
 
+def list_photos(donation_id):
+    with get_connection() as conn:
+        rows = conn.execute("SELECT image FROM donation_photos WHERE donation_id = ? ORDER BY id",
+                            (donation_id,)).fetchall()
+    return [r["image"] for r in rows]
+
+
 def transition_donation(donation_id, new_status, actor_label, note, when,
-                        organization_id=None, request_id=None, clear_assignment=False):
+                        organization_id=None, request_id=None, clear_assignment=False, review_note=None):
     """Atomically move a donation to `new_status` if the workflow allows it."""
     with get_connection() as conn:
         row = conn.execute("SELECT status FROM donations WHERE id = ?", (donation_id,)).fetchone()
         if row is None:
-            raise ValueError("Donation not found.")
+            raise ValueError("Item not found.")
         old = row["status"]
         if new_status not in DONATION_TRANSITIONS.get(old, set()):
-            raise ValueError(f"That change is not allowed from {old.replace('_', ' ')}.")
+            raise ValueError(f"That change is not allowed while the item is {old.replace('_', ' ').lower()}.")
         sets, params = ["status = ?", "updated_at = ?"], [new_status, when]
         if clear_assignment:
             sets += ["organization_id = NULL", "request_id = NULL"]
         if organization_id is not None:
             sets += ["organization_id = ?", "request_id = ?"]
             params += [organization_id, request_id]
+        if review_note is not None:
+            sets.append("review_note = ?")
+            params.append(review_note)
         params.append(donation_id)
         conn.execute(f"UPDATE donations SET {', '.join(sets)} WHERE id = ?", params)
         conn.execute(
@@ -227,7 +348,55 @@ def list_donation_events(donation_id):
 
 def count_by_status():
     with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT status, COUNT(*) AS n FROM donations GROUP BY status"
-        ).fetchall()
+        rows = conn.execute("SELECT status, COUNT(*) AS n FROM donations GROUP BY status").fetchall()
     return {r["status"]: r["n"] for r in rows}
+
+
+# ---- issues & returns ------------------------------------------------------
+def create_issue(record):
+    with get_connection() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO issues (donation_id, reporter_account_id, reporter_role, kind, category, description,
+                                status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'OPEN', ?)
+            """,
+            (record["donation_id"], record["reporter_account_id"], record["reporter_role"], record["kind"],
+             record["category"], record["description"], record["created_at"]),
+        )
+        return cur.lastrowid
+
+
+def list_issues(status=None, donation_id=None, reporter_id=None):
+    query = """
+        SELECT i.*, d.reference_code, d.medicine_name, d.status AS donation_status, a.display_name AS reporter_name
+        FROM issues i JOIN donations d ON d.id = i.donation_id JOIN accounts a ON a.id = i.reporter_account_id
+        WHERE 1 = 1
+    """
+    params = []
+    for column, value in (("i.status", status), ("i.donation_id", donation_id),
+                          ("i.reporter_account_id", reporter_id)):
+        if value is not None:
+            query += f" AND {column} = ?"
+            params.append(value)
+    with get_connection() as conn:
+        rows = conn.execute(query + " ORDER BY i.id DESC", params).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_issue(issue_id):
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM issues WHERE id = ?", (issue_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def close_issue(issue_id, status, admin_note, when):
+    if status not in ISSUE_STATUSES or status == "OPEN":
+        raise ValueError("Unsupported issue status.")
+    with get_connection() as conn:
+        cur = conn.execute(
+            "UPDATE issues SET status = ?, admin_note = ?, resolved_at = ? WHERE id = ? AND status = 'OPEN'",
+            (status, admin_note, when, issue_id),
+        )
+        if cur.rowcount == 0:
+            raise ValueError("That issue is already closed.")

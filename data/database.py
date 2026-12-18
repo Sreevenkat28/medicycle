@@ -2,7 +2,7 @@
 
 Organizations come from two places:
 - source='directory': real public programs from data/directory.py (read-only listings).
-- source='member': organizations that joined MediCycle themselves (self-registered, password protected).
+- source='member': organizations that joined through an organization account. An admin verifies them.
 """
 import logging
 import os
@@ -16,7 +16,7 @@ from data.directory import LAST_CHECKED, PROGRAMS
 logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "medicycle.db"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def get_db_path():
@@ -43,6 +43,20 @@ def get_connection():
 
 _TABLES = [
     """
+    CREATE TABLE IF NOT EXISTS accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        display_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        is_vendor INTEGER NOT NULL DEFAULT 0 CHECK (is_vendor IN (0, 1)),
+        is_org INTEGER NOT NULL DEFAULT 0 CHECK (is_org IN (0, 1)),
+        is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
+        failed_logins INTEGER NOT NULL DEFAULT 0,
+        locked_until TEXT,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS organizations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -60,8 +74,12 @@ _TABLES = [
         source_url TEXT NOT NULL DEFAULT '',
         min_months_to_expiry INTEGER NOT NULL DEFAULT 0 CHECK (min_months_to_expiry >= 0),
         last_checked TEXT NOT NULL,
-        password_hash TEXT,
-        created_at TEXT NOT NULL
+        verification TEXT NOT NULL DEFAULT 'pending'
+            CHECK (verification IN ('directory', 'pending', 'verified', 'rejected')),
+        verification_note TEXT NOT NULL DEFAULT '',
+        owner_account_id INTEGER UNIQUE,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (owner_account_id) REFERENCES accounts(id)
     )
     """,
     """
@@ -81,22 +99,36 @@ _TABLES = [
     CREATE TABLE IF NOT EXISTS donations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         reference_code TEXT NOT NULL UNIQUE,
-        manage_hash TEXT NOT NULL,
+        vendor_account_id INTEGER NOT NULL,
         medicine_name TEXT NOT NULL,
         strength TEXT NOT NULL DEFAULT '',
         dosage_form TEXT NOT NULL,
         quantity INTEGER NOT NULL CHECK (quantity > 0),
         city TEXT NOT NULL,
         expiry_month TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'LISTED' CHECK (status IN (
-            'LISTED', 'PENDING', 'ACCEPTED', 'DECLINED', 'COMPLETED', 'WITHDRAWN', 'EXPIRED'
+        batch_number TEXT NOT NULL DEFAULT '',
+        manufacturer TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'SUBMITTED' CHECK (status IN (
+            'SUBMITTED', 'LISTED', 'PENDING', 'ACCEPTED', 'DECLINED', 'COMPLETED',
+            'REJECTED', 'WITHDRAWN', 'RETURNED', 'EXPIRED'
         )),
+        review_note TEXT NOT NULL DEFAULT '',
         organization_id INTEGER,
         request_id INTEGER,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
+        FOREIGN KEY (vendor_account_id) REFERENCES accounts(id),
         FOREIGN KEY (organization_id) REFERENCES organizations(id),
         FOREIGN KEY (request_id) REFERENCES donation_requests(id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS donation_photos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        donation_id INTEGER NOT NULL,
+        image BLOB NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (donation_id) REFERENCES donations(id)
     )
     """,
     """
@@ -111,16 +143,38 @@ _TABLES = [
         FOREIGN KEY (donation_id) REFERENCES donations(id)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS issues (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        donation_id INTEGER NOT NULL,
+        reporter_account_id INTEGER NOT NULL,
+        reporter_role TEXT NOT NULL CHECK (reporter_role IN ('vendor', 'organization')),
+        kind TEXT NOT NULL CHECK (kind IN ('problem', 'return')),
+        category TEXT NOT NULL,
+        description TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'RESOLVED', 'REJECTED')),
+        admin_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        resolved_at TEXT,
+        FOREIGN KEY (donation_id) REFERENCES donations(id),
+        FOREIGN KEY (reporter_account_id) REFERENCES accounts(id)
+    )
+    """,
 ]
+
+_ALL_TABLES = ("issues", "donation_events", "donation_photos", "donations", "donation_requests",
+               "organizations", "accounts")
 
 
 def _migrate(conn):
-    """Version 1 held only fictional demo data, so it is dropped rather than converted."""
+    """Older versions held only demo or anonymous test data (no accounts), so they are dropped."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version < SCHEMA_VERSION:
-        for table in ("donation_events", "donations", "donation_requests", "organizations"):
+        conn.execute("PRAGMA foreign_keys = OFF")
+        for table in _ALL_TABLES:
             conn.execute(f"DROP TABLE IF EXISTS {table}")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def _sync_directory(conn):
@@ -141,8 +195,9 @@ def _sync_directory(conn):
             conn.execute(
                 """
                 INSERT INTO organizations (kind, description, country, coverage, region, lat, lon, accepts,
-                    how_to, website, source_url, min_months_to_expiry, last_checked, name, source, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'directory', ?)
+                    how_to, website, source_url, min_months_to_expiry, last_checked, name, source, verification,
+                    created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'directory', 'directory', ?)
                 """,
                 values + (p["name"], now),
             )

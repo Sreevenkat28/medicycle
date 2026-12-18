@@ -1,5 +1,23 @@
 # Changelog and deviations from the specification
 
+## 0.6.0 — Accounts, admin review, returns, dark mode
+
+- **Three roles**: vendor (gives medicine), organization (receives medicine) and admin. One account can be
+  both vendor and organization. Admins can't sign up; the account comes from the `MEDICYCLE_ADMIN_PASSWORD` secret.
+- **Admin review before stock**: every item needs 1–3 photos plus batch, manufacturer and expiry details.
+  An admin checks it against a checklist and approves it into stock or rejects it with a note.
+- **Organization verification**: new organizations stay hidden and can't claim items until an admin verifies them.
+- **Claiming from stock**, direct offers and requests for verified organizations.
+- **Problems and returns**: vendors and organizations can report problems or request returns, and admins resolve them.
+- **Expiry information** on every item: days left, the end-of-month rule and the organization's minimum.
+- **Dark mode** switch.
+- **Smoother story** with seven scenes (adds the admin check and the handover). Motion is eased with
+  frame-rate-independent damping, heavy SVG filters are gone, and animation pauses off-screen.
+- **Free donations only**: there is no selling and no prices.
+- Security: PBKDF2 passwords, sign-in lockout, server-side role checks, sanitized photos.
+- Schema v3: the old database is replaced automatically. The Donate and For Organizations pages are now
+  replaced by Vendor, Organization, Admin and Sign in.
+
 ## 0.5.0 — Real information, opening story, worldwide
 
 - **All fictional content removed.** No sample organizations, demo donations or demo codes. The

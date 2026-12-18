@@ -84,7 +84,7 @@ MAX_DESCRIPTION = 300
 _URL_RE = re.compile(r"https?://[^\s/$.?#].[^\s]*", re.IGNORECASE)
 
 
-def validate_organization(name, city, description, accepts, website, min_months, password, password_again):
+def validate_organization_details(name, city, description, accepts, website, min_months):
     errors = []
     _check_text(name, "the organization name", MAX_NAME, errors)
     if city not in CITIES:
@@ -96,8 +96,24 @@ def validate_organization(name, city, description, accepts, website, min_months,
         errors.append("Enter the website as a full link starting with https://, or leave it empty.")
     if not isinstance(min_months, int) or isinstance(min_months, bool) or not 0 <= min_months <= 36:
         errors.append("Minimum months before expiry must be from 0 to 36.")
-    if len(password or "") < MIN_PASSWORD:
-        errors.append(f"Choose a password of at least {MIN_PASSWORD} characters.")
-    elif password != password_again:
-        errors.append("The two passwords don't match.")
+    return errors
+
+
+MAX_BATCH = 40
+
+
+def validate_item_extras(batch_number, manufacturer):
+    errors = []
+    _check_text(batch_number, "the batch number", MAX_BATCH, errors, required=False)
+    _check_text(manufacturer, "the manufacturer", MAX_NAME, errors, required=False)
+    return errors
+
+
+def validate_issue(kind, category, description, kinds, categories):
+    errors = []
+    if kind not in kinds:
+        errors.append("Choose whether this is a problem report or a return request.")
+    if category not in categories:
+        errors.append("Choose a category.")
+    _check_text(description, "a description", MAX_DESCRIPTION, errors)
     return errors

@@ -7,7 +7,7 @@ from services.availability import summarize
 from services.expiry import BANDS, band
 from components.nav import goto
 from services.geo import CITIES, CITY_NAMES, DEFAULT_CITY, distance_km, sort_by_distance
-from services.workflow import ACTIVE_STATUSES, URGENCIES, status_label
+from services.workflow import URGENCIES, status_label
 
 ALL = "All"
 URGENCY_CHIP = {"High": "danger", "Normal": "warn", "Low": ""}
@@ -39,7 +39,8 @@ def organizations_tab(open_counts):
     query = b.text_input("Search", key="org_search", placeholder="Name, country or what they accept")
     kind = c.radio("Show", list(KINDS), key="org_kind", horizontal=True)
     want = KINDS[kind]
-    orgs = [o for o in sort_by_distance(list_organizations(), city)
+    public = [o for o in list_organizations() if o["source"] == "directory" or o["verification"] == "verified"]
+    orgs = [o for o in sort_by_distance(public, city)
             if (want is None or (o["source"] == "member" if want == "member" else o["kind"] == want))
             and (not query.strip() or query.strip().lower()
                  in f"{o['name']} {o['region']} {o['country']} {o['accepts']}".lower())]
@@ -75,7 +76,7 @@ def needs_tab():
     if not rows:
         st.info("No open requests right now. Requests come from organizations that have joined MediCycle.")
         st.button("Run an organization? Join MediCycle", key="req_join", on_click=goto,
-                  args=("pages/workspace.py",))
+                  args=("pages/account.py",))
     for row_start in range(0, len(rows), 3):
         cols = st.columns(3)
         for col, r in zip(cols, rows[row_start:row_start + 3]):
@@ -93,7 +94,7 @@ def needs_tab():
 def availability_tab():
     available = list_donations(["LISTED"])
     stats = summarize(available, list_requests("OPEN"))
-    ui.tiles([(stats["listings"], "listings", True), (stats["units"], "packs available", False),
+    ui.tiles([(stats["listings"], "items in stock", True), (stats["units"], "packs available", False),
               (stats["medicines"], "different medicines", False),
               (stats["expiring_90"], "packs expiring ≤ 90 days", False)])
     if not available:
@@ -114,7 +115,7 @@ def availability_tab():
     exp_band = c.selectbox("Time left", [ALL] + BANDS, key="avail_band")
     rows = [d for d in available if (not query or query in d["medicine_name"].lower())
             and (city == ALL or d["city"] == city) and (exp_band == ALL or band(d["expiry_month"]) == exp_band)]
-    st.caption(f"{len(rows)} listing(s). Listed doesn't mean approved — organizations decide.")
+    st.caption(f"{len(rows)} item(s) in stock. Each was checked by an admin; organizations decide what they claim.")
     if rows:
         _table(rows)
     else:
@@ -122,7 +123,7 @@ def availability_tab():
 
 
 def expiry_tab():
-    donations = list_donations(ACTIVE_STATUSES)
+    donations = list_donations(["LISTED", "PENDING", "ACCEPTED"])  # admin-checked items only
     st.caption("Every active donation, soonest first. Items are removed automatically when their expiry month "
                "passes. Dates are information only — MediCycle doesn't judge suitability.")
     counts = {b: 0 for b in BANDS}

@@ -2,8 +2,11 @@ import logging
 
 import streamlit as st
 
-from data.database import initialize_database
+from components import ui
+from components.session import current_account, has_role
 from components.style import inject as inject_css
+from data.database import initialize_database
+from services.auth_service import ensure_admin
 from services.donation_service import sweep_expired
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -12,23 +15,33 @@ st.set_page_config(page_title="MediCycle", page_icon="♻️", layout="wide", in
 
 try:
     initialize_database()
+    ensure_admin()
     sweep_expired()
 except Exception:
     logging.getLogger(__name__).exception("Startup failed")
     st.error("The service is temporarily unavailable. Try again later.")
     st.stop()
 
-inject_css()
+st.session_state.setdefault("dark_mode", False)
+inject_css(dark=st.session_state["dark_mode"])
+account = current_account()
 
-pages = [
-    st.Page("pages/home.py", title="Home", default=True),
-    st.Page("pages/donate.py", title="Donate"),
-    st.Page("pages/explore.py", title="Explore"),
-    st.Page("pages/workspace.py", title="For Organizations"),
-    st.Page("pages/information.py", title="Information"),
-]
+paths = [("pages/home.py", "Home"), ("pages/explore.py", "Explore")]
+for role, path, title in (("vendor", "pages/vendor.py", "Vendor"),
+                          ("organization", "pages/organization.py", "Organization"),
+                          ("admin", "pages/admin.py", "Admin")):
+    if has_role(account, role):
+        paths.append((path, title))
+paths += [("pages/information.py", "Information"),
+          ("pages/account.py", "My account" if account else "Sign in")]
+pages = [st.Page(path, title=title, default=(path == "pages/home.py")) for path, title in paths]
+
 navigation = st.navigation(pages, position="top")
+ui.top_bar(account)
 target = st.session_state.pop("_goto", None)
 if target:
+    if target not in dict(paths):  # a role page this account can't open yet: sign in first
+        st.session_state["acct_wanted"] = target
+        target = "pages/account.py"
     st.switch_page(target)
 navigation.run()

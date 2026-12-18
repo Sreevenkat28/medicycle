@@ -149,9 +149,97 @@ div[data-testid="stVerticalBlockBorderWrapper"]:hover { box-shadow: 0 14px 36px 
 .mc-card-head div { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
 .mc-card-head span { font-size: 13px; opacity: .8; }
 iframe[title="streamlit_components_v1.html"], iframe[title^="st.iframe"] { border-radius: 28px; }
+
+/* Expiry panel, facts grid, account bits */
+.mc-exp { border-radius: 18px; padding: 14px 16px; background: var(--mc-mint); margin: 6px 0 10px; }
+.mc-exp.warn { background: #FFF4E0; } .mc-exp.danger { background: #FDECEC; }
+.mc-exp-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; color: var(--mc-ink); }
+.mc-exp-top span { color: var(--mc-muted); font-size: 13px; }
+.mc-exp-bar { height: 8px; border-radius: 6px; background: rgba(0,0,0,.08); margin: 10px 0 8px; overflow: hidden; }
+.mc-exp-bar i { display: block; height: 100%; border-radius: 6px;
+  background: linear-gradient(90deg, var(--mc-teal), #36A88E); transition: width .6s cubic-bezier(.2,.8,.2,1); }
+.mc-exp.warn .mc-exp-bar i { background: linear-gradient(90deg, #E08A2C, #F2B254); }
+.mc-exp.danger .mc-exp-bar i { background: linear-gradient(90deg, #A83232, #E06666); }
+.mc-exp-note { font-size: 12.5px; color: var(--mc-muted); }
+.mc-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 12px; }
+.mc-facts div { background: var(--mc-soft); border-radius: 14px; padding: 10px 12px; }
+.mc-facts span { display: block; font-size: 11.5px; color: var(--mc-muted); text-transform: uppercase; letter-spacing: .04em; }
+.mc-facts b { font-size: 14.5px; color: var(--mc-ink); word-break: break-word; }
+.mc-who { font-size: 13px; color: var(--mc-muted); text-align: right; }
+.mc-role { border-radius: 22px; padding: 18px 20px; background: var(--mc-soft); margin-bottom: 10px; }
+.mc-role h4 { margin: 0 0 4px; } .mc-role p { margin: 0; color: var(--mc-muted); font-size: 14px; }
 </style>
 """
 
 
-def inject():
-    st.html(CSS)
+DARK_CSS = """
+<style>
+:root {
+  --mc-ink: #F5F5F7; --mc-muted: #A1A1A6; --mc-teal: #5CC5DA; --mc-navy: #9AD7E6;
+  --mc-mint: #0F2A2A; --mc-soft: #1C1C1E; --mc-line: #2C2C2E; --mc-danger: #FF6B6B;
+}
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"], [data-testid="stMain"],
+[data-testid="stBottomBlockContainer"] { background: #000 !important; color: #F5F5F7; }
+.stApp p, .stApp li, .stApp label, .stApp span, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5,
+[data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"], [data-testid="stWidgetLabel"] * {
+  color: #F5F5F7; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * { color: #A1A1A6 !important; }
+header[data-testid="stHeader"] a, [data-testid="stTopNavLinkContainer"] a span,
+[data-testid="stNavSectionHeader"], [data-testid="stTopNavLink"] span { color: #F5F5F7 !important; }
+[data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="textarea"], [data-baseweb="select"] > div,
+[data-testid="stNumberInputContainer"], .stTextInput input, .stTextArea textarea, .stNumberInput input {
+  background: #1C1C1E !important; color: #F5F5F7 !important; border-color: #3A3A3C !important; }
+input::placeholder, textarea::placeholder { color: #8E8E93 !important; }
+[data-baseweb="popover"] ul, [data-baseweb="popover"] li, [data-baseweb="menu"] { background: #1C1C1E !important;
+  color: #F5F5F7 !important; }
+[data-baseweb="popover"] li:hover { background: #2C2C2E !important; }
+[data-testid="stNumberInputStepDown"], [data-testid="stNumberInputStepUp"] { background: #2C2C2E !important;
+  color: #F5F5F7 !important; }
+.stButton > button:not([kind="primary"]), [data-testid="stFormSubmitButton"] > button:not([kind="primaryFormSubmit"]),
+[data-testid="stLinkButton"] a, [data-testid="stPopover"] button {
+  background: #1C1C1E !important; color: #F5F5F7 !important; border-color: #3A3A3C !important; }
+.stButton > button[kind="tertiary"] { background: transparent !important; color: #5CC5DA !important; }
+div[data-testid="stVerticalBlockBorderWrapper"], [data-testid="stForm"], [data-testid="stExpander"] details {
+  border-color: #2C2C2E !important; background: #0B0B0C; }
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary * { color: #F5F5F7 !important; }
+.stTabs [data-baseweb="tab-list"] { background: #1C1C1E !important; }
+.stTabs [data-baseweb="tab"] { color: #F5F5F7 !important; }
+.stTabs [aria-selected="true"] { background: #2C2C2E !important; color: #5CC5DA !important; }
+div[role="radiogroup"] label { background: #1C1C1E !important; }
+div[role="radiogroup"] label:has(input:checked) { background: #F5F5F7 !important; }
+div[role="radiogroup"] label:has(input:checked) * { color: #000 !important; }
+[data-testid="stFileUploaderDropzone"] { background: #1C1C1E !important; border-color: #3A3A3C !important; }
+[data-testid="stFileUploaderDropzone"] * { color: #F5F5F7 !important; }
+[data-testid="stDataFrame"], [data-testid="stArrowVegaLiteChart"], [data-testid="stVegaLiteChart"] {
+  filter: invert(.92) hue-rotate(180deg); }
+[data-testid="stCode"] pre, code { background: #1C1C1E !important; color: #F5F5F7 !important; }
+.mc-strip span { background: #1C1C1E !important; color: #A1A1A6 !important; }
+.mc-strip b { color: #F5F5F7 !important; }
+.mc-hero h1, .mc-hero h1 * { background: linear-gradient(90deg, #9AD7E6, #5CC5DA 50%, #7FE0C4) !important;
+  -webkit-background-clip: text !important; background-clip: text !important; color: transparent !important; }
+.mc-hero p, .mc-section p { color: #A1A1A6 !important; }
+.mc-orb.a, .mc-orb.b { opacity: .25; }
+.mc-tile { background: #1C1C1E !important; } .mc-tile.teal { background: #0F2A2A !important; }
+.mc-tile .num { color: #F5F5F7 !important; } .mc-tile.teal .num { color: #7FE0C4 !important; }
+.mc-step { background: #0B0B0C !important; border-color: #2C2C2E !important; }
+.mc-mini { background: #1C1C1E !important; }
+.mc-dark { background: linear-gradient(160deg, #10324A, #050505 60%) !important; border: 1px solid #2C2C2E; }
+.st-key-donation_card { background: #0B0B0C !important; border-color: #2C2C2E !important; }
+.mc-chip { background: #2C2C2E; color: #F5F5F7; }
+.mc-chip.teal { background: #0F2A2A; color: #7FE0C4; } .mc-chip.warn { background: #3A2A10; color: #F2C27A; }
+.mc-chip.danger { background: #3A1515; color: #FF9B9B; } .mc-chip.dark { background: #F5F5F7; color: #000; }
+.mc-exp { background: #0F2A2A; } .mc-exp.warn { background: #3A2A10; } .mc-exp.danger { background: #3A1515; }
+.mc-exp-bar { background: rgba(255,255,255,.12); }
+.mc-stepper .st { color: #8E8E93; } .mc-stepper .st.done { color: #F5F5F7; }
+.mc-stepper .dot { background: #2C2C2E; color: #F5F5F7; } .mc-stepper .bar { background: #2C2C2E; }
+.mc-footer { color: #6E6E73 !important; border-color: #2C2C2E !important; }
+[data-testid="stAlert"] { background: #1C1C1E !important; }
+.stButton > button[kind="primary"], [data-testid="stFormSubmitButton"] > button[kind="primaryFormSubmit"] {
+  background: linear-gradient(135deg, #216477, #2E8C7A) !important; color: #FFFFFF !important; }
+.stButton > button[kind="primary"] p, [data-testid="stFormSubmitButton"] > button[kind="primaryFormSubmit"] p { color: #FFFFFF !important; }
+</style>
+"""
+
+
+def inject(dark=False):
+    st.html(CSS + (DARK_CSS if dark else ""))

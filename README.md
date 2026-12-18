@@ -10,42 +10,57 @@ unopened medicines with charitable organizations that may be able to use them.
 
 | Feature | Where |
 |---|---|
-| Opening story | **Home**: a scroll-driven animation (bottle → pills → one pill → globe of real cities → donation card) that introduces MediCycle. |
-| Medicine donation registration | **Donate → Register a donation**: a donation card with a live preview and four safety toggles. After registering, it shows real programs near you. |
-| Expiry-date tracking | **Explore → Expiry tracker** and the Home "Expiring soon" list. Items auto-expire when their month passes. |
-| Nearby organization directory | **Explore → Programs & organizations**: real, sourced donation and take-back programs plus organizations that joined, for 120 cities in 66 countries. |
-| Donation request management | **For Organizations**: organizations join with a password, sign in, post requests, accept or decline offers, and record receipt. **Explore → Needs** shows open requests. |
-| Medicine availability dashboard | **Explore → Availability**: totals, charts and a filterable list. |
-| Donor self-service | **Donate → Track my donation**: progress stepper, offer, withdraw, relist, full history. |
-| About, safety, sources, FAQ, privacy, terms | **Information**. |
+| Opening story | **Home**: a smooth, scroll-driven animation in seven scenes (cabinet → inside the bottle → one pill → admin check → globe of real cities → handover → donation card). |
+| Accounts and roles | **Sign in**: one account can be a **vendor** (gives medicine), an **organization** (receives medicine), or both. Admins can't sign up; see below. |
+| Listing medicine | **Vendor → List an item**: a donation card with medicine, strength, form, quantity, expiry month, batch/lot, manufacturer, 1–3 photos and four safety declarations. |
+| Admin review | **Admin → Review queue**: an admin checks the photos, details and expiry against a checklist before an item goes into stock, or rejects it with a note the vendor sees. Admins also verify organizations. |
+| Stock and claiming | **Organization → Stock**: verified organizations claim admin-checked items, answer direct offers, post requests and record receipt. |
+| Problems and returns | Vendors and organizations can **report a problem** (wrong details, damage, expiry, recall…) or **request a return**. Admins resolve each report with a note. |
+| Expiry information | Every item shows its expiry month, days left and the organization's minimum shelf life. Items expire automatically when their month ends. |
+| Directory | **Explore**: real, sourced donation and take-back programs plus verified organizations, for 120 cities in 66 countries. |
+| Dark mode | The **Dark** switch at the top of every page. |
+| About, safety, expiry, sources, FAQ, privacy, terms | **Information**. |
+
+### Free donations only
+
+MediCycle never sells medicine and shows no prices. In most countries, selling medicine without a pharmacy
+licence is illegal, so the app supports free donations only.
 
 ### Real information only
 
 - `data/directory.py` lists real public programs, each with its website, a source link and the date it
-  was checked. MediCycle isn't affiliated with them, so donors can't send offers to them through the app.
-  To add a program, cite an official source.
-- Organizations marked "On MediCycle" registered themselves and are labelled as not verified.
+  was checked. MediCycle isn't affiliated with them, so items can't be sent to them through the app.
+- Organizations on MediCycle are shown publicly only after an admin verifies them.
 - There is no sample or demo data.
 
-### Donation lifecycle
+### Item lifecycle
 
 ```
-LISTED ──offer──▶ PENDING ──accept──▶ ACCEPTED ──receive──▶ COMPLETED
-   ▲                 │
-   └──relist── DECLINED ◀──decline──┘
-Any active state ──▶ WITHDRAWN (donor)  /  EXPIRED (automatic)
+SUBMITTED ──admin approves──▶ LISTED (in stock) ──claim / offer──▶ ACCEPTED ──received──▶ COMPLETED
+    │  ▲                         │  offer ▶ PENDING ──decline──▶ DECLINED ──relist──▶ LISTED
+    ▼  └─resubmit── REJECTED ◀───┘ (admin)
+Any active state ──▶ WITHDRAWN (vendor) / RETURNED (approved return) / EXPIRED (automatic)
 ```
 
-Each organization can set its own "minimum months before expiry", which is checked when an item is offered.
+### Admin account
+
+There's no admin sign-up. Set a secret and MediCycle creates the admin account (username `admin`) at startup:
+
+- **Streamlit Cloud**: App settings → Secrets → `MEDICYCLE_ADMIN_PASSWORD = "a-long-secret"` (10+ characters).
+- **Locally**: `export MEDICYCLE_ADMIN_PASSWORD=...` (optionally `MEDICYCLE_ADMIN_USERNAME`).
+
+Never commit the password. Passwords are hashed with PBKDF2-SHA256. After 5 failed sign-ins, an account
+is locked for 15 minutes. Photos are re-encoded, which strips location data, and only admins and
+verified organizations can see them.
 
 ## Architecture
 
 ```
 pages/        Streamlit UI (no SQL)
-components/   style (CSS), opening story (story.py), ui building blocks (hero, tiles, cards, chips), navigation helpers
-services/     validation, expiry, geo, workflow, donation_service, ngo_service, availability
+components/   style (light + dark CSS), opening story (story.py), session (sign-in state), report form, ui building blocks
+services/     auth_service, admin_service, issue_service, photos, donation_service, ngo_service, validation, expiry, geo, workflow, availability
 data/         SQLite schema (database.py), queries (repository.py), real program directory (directory.py)
-tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (141 tests)
+tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (204 tests)
 ```
 
 ## Run locally
@@ -57,12 +72,12 @@ streamlit run app.py
 python -m pytest -q
 ```
 
-Optional environment variable: `MEDICYCLE_DB` (database path).
+Optional environment variables: `MEDICYCLE_DB` (database path), `MEDICYCLE_ADMIN_PASSWORD`, `MEDICYCLE_ADMIN_USERNAME`.
 
 ## Deploy
 
 Pushes to `main` run CI (GitHub Actions) and redeploy on Streamlit Community Cloud (`app.py`).
-The hosted SQLite file is ephemeral, so data resets on restart. A real launch needs a managed database.
+The hosted SQLite file is ephemeral, so accounts, items and photos reset when the app restarts. A real launch needs a managed database.
 
 ## Before any real use
 

@@ -10,13 +10,13 @@ from services.geo import CITY_NAMES, COUNTRIES, DEFAULT_CITY, country_of, sort_b
 
 def show():
     ui.strip()
-    orgs = list_organizations()
+    orgs = [o for o in list_organizations() if o["source"] == "directory" or o["verification"] == "verified"]
     directory = [o for o in orgs if o["source"] == "directory"]
-    story.render(len(directory))
+    story.render(len(directory), dark=st.session_state.get("dark_mode", False))
 
     _, a, b, _ = st.columns([0.9, 1, 1, 0.9])
-    a.button("Fill out a donation card", type="primary", key="home_cta_donate", width="stretch",
-             on_click=goto, args=("pages/donate.py",))
+    a.button("Give medicine away", type="primary", key="home_cta_donate", width="stretch",
+             on_click=goto, args=("pages/vendor.py",))
     b.button("Find programs near you", key="home_cta_explore", width="stretch",
              on_click=goto, args=("pages/explore.py",))
 
@@ -24,19 +24,19 @@ def show():
     stats = summarize(listed, list_requests("OPEN"))
     st.write("")
     ui.tiles([
-        (stats["listings"], "medicines listed on MediCycle", True),
+        (stats["listings"], "admin-checked items in stock", True),
         (len(directory), "real donation and take-back programs", False),
         (len(CITY_NAMES), f"cities in {len(COUNTRIES)} countries", False),
-        (sum(o["source"] == "member" for o in orgs), "organizations joined", False),
+        (sum(o["source"] == "member" for o in orgs), "verified organizations", False),
     ])
 
     ui.section("How it works", "Four steps. No fuss.",
                "You stay in control from listing to handover, and the organization always makes the call.")
     ui.steps([
-        ("Fill out a card", "Medicine, quantity and expiry month, plus four quick safety checks."),
-        ("Find the right place", "See real programs near you, or organizations on MediCycle asking for it."),
-        ("They decide", "The organization accepts or declines. Track it any time with your code."),
-        ("Hand it over", "If accepted, they arrange the handover. Can't be reused? Dispose of it safely."),
+        ("List it", "Sign in as a vendor, fill out a donation card and add photos of the sealed pack."),
+        ("Admin check", "A MediCycle admin checks the details and photos before it goes into stock."),
+        ("Claimed", "Verified organizations claim it, or you offer it to one near you."),
+        ("Hand it over", "They arrange the handover. Problems or returns? Report them in the app."),
     ])
 
     ui.section("Near you", "What's available where you live.",
@@ -64,10 +64,10 @@ def show():
                       ui.expiry_chip(d["expiry_month"])) for d in soon[:10]])
 
     ui.dark_band("For organizations", "Tell donors what you need.",
-                 "Join MediCycle in a minute: post requests, review offers, and record what you've received.")
+                 "Join MediCycle in a minute. Once an admin verifies you, claim checked medicine and post what you need.")
     c = st.columns([1, 1.2, 1])[1]
     c.button("Join or sign in as an organization", key="home_orgs", type="primary", width="stretch",
-             on_click=goto, args=("pages/workspace.py",))
+             on_click=goto, args=("pages/account.py",))
     ui.footer()
 
 
