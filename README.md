@@ -60,7 +60,7 @@ pages/        Streamlit UI (no SQL)
 components/   style (light + dark CSS), opening story (story.py), session (sign-in state), report form, ui building blocks
 services/     auth_service, admin_service, issue_service, photos, donation_service, ngo_service, validation, expiry, geo, workflow, availability
 data/         SQLite schema (database.py), queries (repository.py), real program directory (directory.py)
-tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (206 tests)
+tests/        pytest + Streamlit AppTest, with an isolated temp DB per test (205 tests)
 ```
 
 ## Run locally

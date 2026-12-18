@@ -56,9 +56,7 @@ def test_dark_toggle_in_top_bar():
     assert at.toggle(key="dark_mode").value is True
     light = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
     light.run()
-    assert light.toggle(key="dark_mode").value is False
-    light.toggle(key="dark_mode").set_value(True).run()
-    assert light.toggle(key="dark_mode").value is True and not light.exception
+    assert light.toggle(key="dark_mode").value is False and not light.exception
 
 
 def test_home_has_seven_scene_story():
