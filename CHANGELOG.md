@@ -1,5 +1,9 @@
 # Changelog and deviations from the specification
 
+## 0.9.3 — Softer slide
+
+- Sliding is a little slower (0.65 s) with a small bounce at the end.
+
 ## 0.9.2 — macOS-style sliding
 
 - The highlight glides between tabs and between top-menu pages, and the new content slides in.

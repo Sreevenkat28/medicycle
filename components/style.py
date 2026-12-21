@@ -183,7 +183,7 @@ iframe[title="streamlit_components_v1.html"], iframe[title^="st.iframe"] { borde
 
 
 # macOS-style motion: one highlight glides between tabs and menu items, and the new content slides in.
-_GLIDE = "cubic-bezier(.32,.72,0,1)"
+_GLIDE = "cubic-bezier(.34,1.4,.5,1)"  # goes slightly past the target, then settles back
 _PAGES = ("", "explore",  # "" is the first page: Home, or Sign in when signed out
           "vendor", "organization", "admin", "information", "account", "about")
 
@@ -191,22 +191,22 @@ _PAGES = ("", "explore",  # "" is the first page: Home, or Sign in when signed o
 _PAGE_SLIDES = "".join(
     f"@keyframes mcPage-{page or 'first'} {{ from {{ opacity: 0; transform: translateX(36px); }} }}\n"
     f'.stApp:has([data-testid="stTopNavLink"][href$="/{page}"][aria-current="page"]) '
-    f'[data-testid="stMainBlockContainer"] {{ animation: mcPage-{page or "first"} .45s {_GLIDE}; }}\n' for page in _PAGES)
+    f'[data-testid="stMainBlockContainer"] {{ animation: mcPage-{page or "first"} .65s {_GLIDE}; }}\n' for page in _PAGES)
 
 MOTION_CSS = f"""
 <style>
 :root {{ --mc-pill: #FFFFFF; --mc-navpill: rgba(120,128,140,.18); }}
 
 /* tabs inside a page (react-aria moves the indicator from the old tab to the new one) */
-[data-testid="stTabs"] [role="tablist"] {{ isolation: isolate; }}
+[data-testid="stTabs"] [role="tablist"] {{ isolation: isolate; scrollbar-width: none; }}
 .stTabs [data-testid="stTab"][role="tab"][aria-selected="true"] {{ background: transparent !important; box-shadow: none; }}
 .stTabs [data-testid="stTab"][role="tab"] .react-aria-SelectionIndicator {{ display: block; position: absolute; inset: 0;
   width: 100%; height: 100%; z-index: -1; border-radius: 999px; background: var(--mc-pill);
   box-shadow: 0 2px 10px rgba(0,0,0,.12);
-  transition: translate .42s {_GLIDE}, width .42s {_GLIDE}, height .42s {_GLIDE}; }}
+  transition: translate .65s {_GLIDE}, width .65s {_GLIDE}, height .65s {_GLIDE}; }}
 .stTabs [data-testid="stTab"] p {{ transition: color .25s; }}
 @keyframes mcPanel {{ from {{ opacity: 0; transform: translateX(28px); }} }}
-[data-testid="stTabPanel"]:not([inert]) {{ animation: mcPanel .42s {_GLIDE}; }}
+[data-testid="stTabPanel"]:not([inert]) {{ animation: mcPanel .65s {_GLIDE}; }}
 
 /* top menu: a single highlight anchored to the current page's link */
 @supports (left: anchor(left)) {{
@@ -215,7 +215,7 @@ MOTION_CSS = f"""
   [data-testid="stTopNav"]:has([aria-current="page"])::before {{ content: ""; position: absolute; z-index: -1;
     position-anchor: --mc-nav; left: anchor(left); top: anchor(top); width: anchor-size(width);
     height: anchor-size(height); border-radius: 9px; background: var(--mc-navpill);
-    transition: left .45s {_GLIDE}, width .45s {_GLIDE}; }}
+    transition: left .65s {_GLIDE}, width .65s {_GLIDE}; }}
 }}
 
 {_PAGE_SLIDES}
