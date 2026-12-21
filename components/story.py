@@ -176,7 +176,7 @@ _HTML = r"""
       <p class="body">Verified organizations claim what they need and arrange the handover. Something wrong? Report it, or ask for a return.</p></div>
     <div class="scene"><div class="eyebrow">Your turn</div>
       <h1>Give it a <span class="g">second life.</span></h1>
-      <p class="body">Fill out a donation card in under a minute. An admin checks it, an organization claims it.<br><b style="color:var(--teal)">Keep scrolling ↓</b></p></div>
+      <p class="body">Fill out a donation card in under a minute. An admin checks it, an organization claims it.<br><b style="color:var(--teal)">__ENDING__</b></p></div>
   </div>
   <div class="card" id="card">
     <div class="top"><small>DONATION CARD</small><div>Your medicine</div></div>
@@ -365,11 +365,12 @@ addEventListener("keydown", e => { if (["ArrowDown", "ArrowUp", " "].includes(e.
 """
 
 
-def render(program_count, dark=False):
+def render(program_count, dark=False, ending="Keep scrolling ↓"):
     cities = [[round(lat, 2), round(lon, 2)] for lat, lon in CITIES.values()]
     countries = len({c.split(", ")[-1] for c in CITIES})
     html = (_HTML.replace("__CITY_JSON__", json.dumps(cities))
             .replace("__DARK__", "true" if dark else "false")
+            .replace("__ENDING__", ending)
             .replace("__CITIES__", str(len(CITIES)))
             .replace("__COUNTRIES__", str(countries))
             .replace("__PROGRAMS__", str(program_count)))

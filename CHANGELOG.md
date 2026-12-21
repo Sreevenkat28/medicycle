@@ -1,5 +1,9 @@
 # Changelog and deviations from the specification
 
+## 0.9.1 — Story on the sign-in page
+
+- The opening story plays beside the sign-in form (below it on phones), and is still on Home.
+
 ## 0.9.0 — Admin access everywhere, clearer dark mode
 
 - The admin can use the vendor and organization pages as well. An organization the admin sets up is verified at once.

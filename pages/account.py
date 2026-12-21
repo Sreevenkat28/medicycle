@@ -2,9 +2,10 @@
 the same person can be a vendor and an organization with one login."""
 import streamlit as st
 
-from components import ui
+from components import story, ui
 from components.org_form import org_fields, org_from_state
 from components.session import ROLE_PAGES, current_account, has_role, sign_in_as
+from data.directory import PROGRAMS
 from services import auth_service
 from services.verification import CODE_MINUTES, mask
 
@@ -239,9 +240,12 @@ def show():
         my_account(account)
         ui.footer()
         return
-    ui.hero("Sign in", "Welcome to MediCycle.", "Sign in to continue.", small=True)
-    _, mid, _ = st.columns([1, 1.3, 1])
-    with mid:
+    # form first, so it's on top on phones; the story sits beside it on wider screens
+    form, tale = st.columns([1, 1.2], gap="large")
+    with tale:
+        story.render(len(PROGRAMS), dark=st.session_state.get("dark_mode", False), ending="Sign in to start")
+    with form:
+        ui.hero("Sign in", "Welcome to MediCycle.", "Sign in to continue.", small=True, orbs=False)
         st.session_state.pop("acct_wanted", None)
         ui.flash("acct_flash")
         _recovery_notice()
