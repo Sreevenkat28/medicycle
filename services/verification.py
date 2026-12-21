@@ -16,7 +16,6 @@ CODE_MINUTES = 10
 MAX_TRIES = 5
 RESEND_SECONDS = 60
 MAX_PER_HOUR = 10    # per email address (a page reload means signing in again)
-MAX_PER_DAY = 300    # whole app, so it can't be used to flood inboxes
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 
 
@@ -40,7 +39,7 @@ def send_code(email, purpose, account_id=None):
     """Email a new code and return its challenge id. Earlier codes for the same purpose stop working."""
     if not mailer.configured():
         raise ServiceError("Email codes aren't set up yet, so nobody can sign in or sign up. The owner needs to add "
-                           "MEDICYCLE_SMTP_USER and MEDICYCLE_SMTP_PASSWORD in the app's secrets.")
+                           "MEDICYCLE_MAIL_URL and MEDICYCLE_MAIL_TOKEN in the app's secrets.")
     now = datetime.now(timezone.utc)
     code, salt = f"{secrets.randbelow(1_000_000):06d}", secrets.token_hex(16)
     challenge_id = repository.create_email_code(
@@ -48,15 +47,16 @@ def send_code(email, purpose, account_id=None):
          "expires_at": (now + timedelta(minutes=CODE_MINUTES)).isoformat(), "created_at": now.isoformat()},
         cooldown_since=(now - timedelta(seconds=RESEND_SECONDS)).isoformat(),
         hour_since=(now - timedelta(hours=1)).isoformat(), day_since=(now - timedelta(days=1)).isoformat(),
-        max_hour=MAX_PER_HOUR, max_day=MAX_PER_DAY)
+        max_hour=MAX_PER_HOUR, max_day=mailer.daily_limit())
     if challenge_id is None:
         raise ServiceError("A code was sent recently or too many were requested. Wait a minute and try again; "
                            "if that doesn't help, try again in an hour.")
     try:
-        mailer.send(email, "Your MediCycle code",
-                    f"Your MediCycle verification code is {code}\n\n"
-                    f"It works once and expires in {CODE_MINUTES} minutes. Never share it; MediCycle won't ask for it.\n"
-                    "If you didn't request this, you can ignore this email.\n")
+        mailer.send_code(email, code, CODE_MINUTES)
+    except ServiceError as exc:  # already safe to show
+        repository.delete_email_code(challenge_id)
+        logger.error("Verification email refused: %s", exc)
+        raise
     except Exception as exc:
         repository.delete_email_code(challenge_id)
         logger.error("Verification email failed: %s", type(exc).__name__)  # no address or server reply in logs

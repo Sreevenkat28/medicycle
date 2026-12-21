@@ -1,5 +1,10 @@
 # Changelog and deviations from the specification
 
+## 0.8.1 — Codes through Google Apps Script
+
+- Codes can be sent by a Google Apps Script (`apps_script/Code.gs`) from the owner's Gmail, set with
+  `MEDICYCLE_MAIL_URL` and `MEDICYCLE_MAIL_TOKEN`. SMTP still works as an alternative.
+
 ## 0.8.0 — Email verification codes
 
 - Sign-up needs an email, and the account is created only after its 6-digit code is entered.

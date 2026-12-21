@@ -59,7 +59,17 @@ Never commit the password. To change the admin password, change the secret and r
 ### Email codes
 
 Signing up and every sign-in (admin included) need a 6-digit code sent by email. Codes last 10 minutes, work once
-and allow 5 tries. Without these secrets nobody can sign in:
+and allow 5 tries. Until email is set up, nobody can sign in.
+
+**Google Apps Script (recommended):** codes are sent from your Gmail, about 100 a day. Follow the steps at the top of
+[apps_script/Code.gs](apps_script/Code.gs), then add to Secrets:
+
+```toml
+MEDICYCLE_MAIL_URL = "https://script.google.com/macros/s/.../exec"
+MEDICYCLE_MAIL_TOKEN = "same value as the script's SECRET"
+```
+
+**Or SMTP:**
 
 ```toml
 MEDICYCLE_SMTP_USER = "sender@gmail.com"
