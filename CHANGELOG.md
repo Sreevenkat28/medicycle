@@ -1,5 +1,10 @@
 # Changelog and deviations from the specification
 
+## 0.7.1 — Owner's admin account
+
+- The admin account is tied to the owner's email (stored as a hash) and created on its first sign-in. Only
+  `MEDICYCLE_ADMIN_PASSWORD` is needed; `MEDICYCLE_ADMIN_USERNAME` is now optional. The default `admin` account is gone.
+
 ## 0.7.0 — Sign in first
 
 - Signed-out visitors see only a dedicated **Sign in** page and a short **About** page (with privacy and terms

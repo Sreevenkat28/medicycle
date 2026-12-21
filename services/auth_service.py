@@ -22,7 +22,9 @@ _ITERATIONS = 200_000
 MAX_FAILED = 5
 LOCK_MINUTES = 15
 _USERNAME_RE = re.compile(r"[A-Za-z0-9_.-]{3,30}")
-ADMIN_USERNAME_DEFAULT = "admin"
+ADMIN_USERNAME_DEFAULT = "admin"  # reserved: nobody can sign up with it
+# The owner's email, the only admin sign-in. Stored as a SHA-256 hash because this repo is public.
+OWNER_EMAIL_SHA256 = "974c86b22cb91cc2ec8ce4728925095e3c23c3f4c2893af5d4904d44058d1545"
 
 
 def _now():
@@ -111,7 +113,7 @@ def sign_up(username, display_name, password, password_again, as_vendor, as_org,
     if errors:
         return {"ok": False, "errors": errors}
     username = username.strip()
-    if repository.username_taken(username) or username.lower() in {ADMIN_USERNAME_DEFAULT, admin_username().lower()}:
+    if repository.username_taken(username) or username.lower() in {ADMIN_USERNAME_DEFAULT, (admin_username() or "").lower()}:
         raise ServiceError("That username is taken. Choose another one.")
     if as_org and repository.organization_name_taken(org["name"].strip()):
         raise ServiceError("An organization with that name is already listed.")
@@ -165,7 +167,11 @@ def add_role(account_id, role, org=None):
 def sign_in(username, password):
     """Same message for unknown user and wrong password; locks for 15 minutes after 5 failures."""
     generic = "Username and password don't match."
-    auth = repository.get_account_auth((username or "").strip())
+    username = (username or "").strip()
+    auth = repository.get_account_auth(username)
+    if auth is None:
+        _create_owner_admin(username)
+        auth = repository.get_account_auth(username)
     if auth is None:
         check_password(password, _DUMMY_HASH)  # keep timing similar
         raise ServiceError(generic)
@@ -271,22 +277,52 @@ def _secret(name):
         return None
 
 
+def is_owner_email(username):
+    digest = hashlib.sha256((username or "").strip().lower().encode()).hexdigest()
+    return hmac.compare_digest(digest, OWNER_EMAIL_SHA256)
+
+
+def _admin_password():
+    password = _secret("MEDICYCLE_ADMIN_PASSWORD")
+    if password and len(password) < MIN_PASSWORD:
+        logger.warning("MEDICYCLE_ADMIN_PASSWORD is too short; admin not configured")
+        return None
+    return password
+
+
+def admin_configured():
+    return bool(_admin_password())
+
+
 def admin_username():
-    """The one admin sign-in, e.g. the owner's email, from the MEDICYCLE_ADMIN_USERNAME secret (kept out of the
-    public repo). Falls back to "admin"."""
-    return (_secret("MEDICYCLE_ADMIN_USERNAME") or ADMIN_USERNAME_DEFAULT).strip().lower()
+    """The one admin sign-in: MEDICYCLE_ADMIN_USERNAME if set, else the owner's account once it exists."""
+    configured = (_secret("MEDICYCLE_ADMIN_USERNAME") or "").strip().lower()
+    if configured:
+        return configured
+    return next((a["username"] for a in repository.list_accounts()
+                 if a["is_admin"] and is_owner_email(a["username"])), None)
+
+
+def _create_owner_admin(username):
+    """The first sign-in attempt with the owner's email creates the admin account. Its password is always the
+    secret, never what was typed, so knowing the email isn't enough and the normal lockout applies."""
+    password = _admin_password()
+    if password and not _secret("MEDICYCLE_ADMIN_USERNAME") and is_owner_email(username):
+        repository.upsert_admin(username.lower(), "MediCycle admin", hash_password(password), _now().isoformat())
+        ensure_admin()
 
 
 def ensure_admin():
-    """Create or update the single admin account from MEDICYCLE_ADMIN_USERNAME / MEDICYCLE_ADMIN_PASSWORD.
-    Any other admin account is retired. Returns True if an admin exists."""
-    password = _secret("MEDICYCLE_ADMIN_PASSWORD")
+    """Keep the single admin account in step with the secrets and retire any other admin.
+    Returns True if the admin account exists."""
+    password = _admin_password()
     if not password:
-        return any(a["is_admin"] for a in repository.list_accounts())
-    if len(password) < MIN_PASSWORD:
-        logger.warning("MEDICYCLE_ADMIN_PASSWORD is too short; admin not configured")
         return False
     username = admin_username()
+    if username is None:  # the owner hasn't signed in yet
+        if any(a["is_admin"] for a in repository.list_accounts()):
+            repository.retire_other_admins(0)
+        return False
     key = (str(repository.get_db_path_marker()), username, hashlib.sha256(password.encode()).hexdigest())
     if _ADMIN_READY.get(key):
         return True

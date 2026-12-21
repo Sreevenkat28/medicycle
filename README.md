@@ -45,17 +45,14 @@ Any active state ──▶ WITHDRAWN (vendor) / RETURNED (approved return) / EXP
 
 ### Admin account
 
-There's exactly one admin account and no admin sign-up. MediCycle creates it at startup from two secrets,
-so the owner's email never appears in this public repo:
+There's exactly one admin account, tied to the owner's email, and no admin sign-up. The code holds only a hash
+of that email because this repo is public. The account is created the first time the owner's email is used on
+the Admin tab, and its password is always this secret:
 
-- **Streamlit Cloud**: App settings → Secrets:
-  ```toml
-  MEDICYCLE_ADMIN_USERNAME = "owner@example.com"   # the admin's sign-in (an email is fine)
-  MEDICYCLE_ADMIN_PASSWORD = "a-long-secret"       # 10+ characters
-  ```
-- **Locally**: `export MEDICYCLE_ADMIN_USERNAME=... MEDICYCLE_ADMIN_PASSWORD=...`
+- **Streamlit Cloud**: App settings → Secrets → `MEDICYCLE_ADMIN_PASSWORD = "a-long-secret"` (10+ characters).
+- **Locally**: `export MEDICYCLE_ADMIN_PASSWORD=...`
 
-If the admin username changes, the old admin account loses the role and can't sign in anymore.
+To use a different admin sign-in, set `MEDICYCLE_ADMIN_USERNAME` as well. Any other admin account loses the role.
 
 Never commit the password. To change the admin password, change the secret and restart.
 

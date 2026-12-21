@@ -123,7 +123,10 @@ def _door(role):
         st.button("Sign in", type="primary", key=f"acct_{role}_login", width="stretch",
                   on_click=_do_sign_in, args=(role,))
     if role == "admin":
-        st.caption("There's one admin account, set up by the owner. Nobody can sign up as an admin.")
+        st.caption("There's one admin account, tied to the owner's email. Nobody can sign up as an admin.")
+        if not auth_service.admin_configured():
+            st.info("Admin sign-in isn't set up yet. The owner needs to add MEDICYCLE_ADMIN_PASSWORD "
+                    "(10+ characters) in the app's secrets.", icon=":material/key:")
     else:
         _forgot(role)
         _create(role)
