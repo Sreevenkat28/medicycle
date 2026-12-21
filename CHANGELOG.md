@@ -1,5 +1,10 @@
 # Changelog and deviations from the specification
 
+## 0.9.2 — macOS-style sliding
+
+- The highlight glides between tabs and between top-menu pages, and the new content slides in.
+- Turned off for people whose device is set to reduce motion.
+
 ## 0.9.1 — Story on the sign-in page
 
 - The opening story plays beside the sign-in form (below it on phones), and is still on Home.

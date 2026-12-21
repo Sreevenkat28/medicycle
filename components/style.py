@@ -173,12 +173,57 @@ iframe[title="streamlit_components_v1.html"], iframe[title^="st.iframe"] { borde
 [data-testid="stTabs"] > div:has(> [role="tablist"])::before, [data-testid="stTabs"] > div:has(> [role="tablist"])::after,
 [data-testid="stTabs"] [role="tablist"]::before, [data-testid="stTabs"] [role="tablist"]::after { display: none; }
 [data-testid="stTab"] { border-radius: 999px; padding: 8px 18px; height: auto; white-space: nowrap; }
-[data-testid="stTab"] .react-aria-SelectionIndicator { display: none; }
 [data-testid="stRadioOption"] { background: var(--mc-soft); border-radius: 999px; padding: 7px 16px; }
 [data-testid="stRadioOption"]:has(input:checked) { background: var(--mc-ink); }
 [data-testid="stRadioOption"]:has(input:checked) p { color: #fff; }
 [data-testid="stVerticalBlock"] { border-radius: 20px; }
 .mc-role h4 { margin: 0 0 4px; } .mc-role p { margin: 0; color: var(--mc-muted); font-size: 14px; }
+</style>
+"""
+
+
+# macOS-style motion: one highlight glides between tabs and menu items, and the new content slides in.
+_GLIDE = "cubic-bezier(.32,.72,0,1)"
+_PAGES = ("", "explore",  # "" is the first page: Home, or Sign in when signed out
+          "vendor", "organization", "admin", "information", "account", "about")
+
+# A different animation name per page makes the browser replay the slide each time the page changes.
+_PAGE_SLIDES = "".join(
+    f"@keyframes mcPage-{page or 'first'} {{ from {{ opacity: 0; transform: translateX(36px); }} }}\n"
+    f'.stApp:has([data-testid="stTopNavLink"][href$="/{page}"][aria-current="page"]) '
+    f'[data-testid="stMainBlockContainer"] {{ animation: mcPage-{page or "first"} .45s {_GLIDE}; }}\n' for page in _PAGES)
+
+MOTION_CSS = f"""
+<style>
+:root {{ --mc-pill: #FFFFFF; --mc-navpill: rgba(120,128,140,.18); }}
+
+/* tabs inside a page (react-aria moves the indicator from the old tab to the new one) */
+[data-testid="stTabs"] [role="tablist"] {{ isolation: isolate; }}
+.stTabs [data-testid="stTab"][role="tab"][aria-selected="true"] {{ background: transparent !important; box-shadow: none; }}
+.stTabs [data-testid="stTab"][role="tab"] .react-aria-SelectionIndicator {{ display: block; position: absolute; inset: 0;
+  width: 100%; height: 100%; z-index: -1; border-radius: 999px; background: var(--mc-pill);
+  box-shadow: 0 2px 10px rgba(0,0,0,.12);
+  transition: translate .42s {_GLIDE}, width .42s {_GLIDE}, height .42s {_GLIDE}; }}
+.stTabs [data-testid="stTab"] p {{ transition: color .25s; }}
+@keyframes mcPanel {{ from {{ opacity: 0; transform: translateX(28px); }} }}
+[data-testid="stTabPanel"]:not([inert]) {{ animation: mcPanel .42s {_GLIDE}; }}
+
+/* top menu: a single highlight anchored to the current page's link */
+@supports (left: anchor(left)) {{
+  [data-testid="stTopNav"] {{ position: relative; isolation: isolate; }}
+  [data-testid="stTopNavLink"][aria-current="page"] {{ anchor-name: --mc-nav; background: transparent !important; }}
+  [data-testid="stTopNav"]:has([aria-current="page"])::before {{ content: ""; position: absolute; z-index: -1;
+    position-anchor: --mc-nav; left: anchor(left); top: anchor(top); width: anchor-size(width);
+    height: anchor-size(height); border-radius: 9px; background: var(--mc-navpill);
+    transition: left .45s {_GLIDE}, width .45s {_GLIDE}; }}
+}}
+
+{_PAGE_SLIDES}
+[data-testid="stMain"] {{ overflow-x: hidden; }}
+@media (prefers-reduced-motion: reduce) {{
+  [data-testid="stTabPanel"], [data-testid="stMainBlockContainer"] {{ animation: none !important; }}
+  .react-aria-SelectionIndicator, [data-testid="stTopNav"]::before {{ transition: none !important; }}
+}}
 </style>
 """
 
@@ -189,6 +234,7 @@ DARK_CSS = """
 :root {
   --mc-ink: #F2F4F6; --mc-muted: #B6BEC7; --mc-teal: #7AD3E4; --mc-navy: #A8DDEA;
   --mc-mint: #14393A; --mc-soft: #1F2429; --mc-line: #3A424B; --mc-danger: #FFA3A3;
+  --mc-pill: #3A434C; --mc-navpill: rgba(200,210,220,.18);
   --mc-page: #101316; --mc-box: #171B1F; --mc-field: #272D33; --mc-edge: #56606B;
 }
 .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"], [data-testid="stMain"],
@@ -308,4 +354,4 @@ hr { border-color: var(--mc-line) !important; }
 
 
 def inject(dark=False):
-    st.html(CSS + (DARK_CSS if dark else ""))
+    st.html(CSS + MOTION_CSS + (DARK_CSS if dark else ""))
