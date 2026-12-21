@@ -28,4 +28,4 @@ def sign_in_as(account_id, role=None):
 def sign_out():
     for key in [k for k in st.session_state if k.startswith(("account_id", "acct_", "ven_", "org_", "adm_"))]:
         del st.session_state[key]
-    st.session_state["_goto"] = "pages/home.py"
+    st.session_state["_goto"] = "pages/account.py"

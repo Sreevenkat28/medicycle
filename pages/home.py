@@ -66,7 +66,7 @@ def show():
     ui.dark_band("For organizations", "Tell donors what you need.",
                  "Join MediCycle in a minute. Once an admin verifies you, claim checked medicine and post what you need.")
     c = st.columns([1, 1.2, 1])[1]
-    c.button("Join or sign in as an organization", key="home_orgs", type="primary", width="stretch",
+    c.button("Set up or open your organization", key="home_orgs", type="primary", width="stretch",
              on_click=goto, args=("pages/account.py",))
     ui.footer()
 

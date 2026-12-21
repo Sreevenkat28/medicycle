@@ -26,15 +26,17 @@ st.session_state.setdefault("dark_mode", False)
 inject_css(dark=st.session_state["dark_mode"])
 account = current_account()
 
-paths = [("pages/home.py", "Home"), ("pages/explore.py", "Explore")]
-for role, path, title in (("vendor", "pages/vendor.py", "Vendor"),
-                          ("organization", "pages/organization.py", "Organization"),
-                          ("admin", "pages/admin.py", "Admin")):
-    if has_role(account, role):
-        paths.append((path, title))
-paths += [("pages/information.py", "Information"),
-          ("pages/account.py", "My account" if account else "Sign in")]
-pages = [st.Page(path, title=title, default=(path == "pages/home.py")) for path, title in paths]
+if account:
+    paths = [("pages/home.py", "Home"), ("pages/explore.py", "Explore")]
+    for role, path, title in (("vendor", "pages/vendor.py", "Vendor"),
+                              ("organization", "pages/organization.py", "Organization"),
+                              ("admin", "pages/admin.py", "Admin")):
+        if has_role(account, role):
+            paths.append((path, title))
+    paths += [("pages/information.py", "Information"), ("pages/account.py", "My account")]
+else:  # locked: nothing but sign-in and a short About page exists until someone signs in
+    paths = [("pages/account.py", "Sign in"), ("pages/about.py", "About")]
+pages = [st.Page(path, title=title, default=(i == 0)) for i, (path, title) in enumerate(paths)]
 
 navigation = st.navigation(pages, position="top")
 ui.top_bar(account)

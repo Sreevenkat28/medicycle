@@ -1,5 +1,12 @@
 # Changelog and deviations from the specification
 
+## 0.7.0 — Sign in first
+
+- Signed-out visitors see only a dedicated **Sign in** page and a short **About** page (with privacy and terms
+  in short). Home, Explore, Information and the role pages aren't available until someone signs in.
+- Simpler sign-in page: one centred form per role, with "Forgot password?" and "Create an account" folded away.
+- Signing out returns to the sign-in page.
+
 ## 0.6.1 — Password reset
 
 - **Recovery code** given at sign-up (shown once, stored hashed). **Forgot password?** on Sign in resets the

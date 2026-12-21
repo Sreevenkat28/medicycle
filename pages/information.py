@@ -142,7 +142,7 @@ def show():
         with b.container(border=True):
             ui.card_title("What you must not enter")
             st.markdown("- Names, addresses, phone numbers, emails\n- Patient, prescription or diagnosis details\n"
-                        "- Photos or documents")
+                        "- Photos that show a person, a name or a prescription label")
         with c.container(border=True):
             ui.card_title("Good to know")
             st.markdown("- No email or phone number needed\n- No analytics or ads\n"

@@ -93,45 +93,40 @@ def _forgot(role):
         st.button("Reset password", key=f"{p}_btn", width="stretch", on_click=_do_reset, args=(role,))
 
 
+def _create(role):
+    title = ROLE_TEXT[role][0].lower()
+    p = f"acct_new_{role}"
+    with st.expander(f"New here? Create a {title} account" if role == "vendor"
+                     else f"New here? Create an {title} account"):
+        st.text_input("Username", key=f"{p}_user", help="3–30 letters or numbers. Not your email.")
+        st.text_input("Display name", key=f"{p}_name", max_chars=60)
+        a, b = st.columns(2)
+        a.text_input("Password (10+ characters)", type="password", key=f"{p}_pw")
+        b.text_input("Repeat password", type="password", key=f"{p}_pw2")
+        other = "an organization" if role == "vendor" else "a vendor (I also want to give away medicine)"
+        also = st.checkbox(f"This account is also {other}", key=f"{p}_also")
+        if role == "organization" or also:
+            st.markdown("**Organization details** — an admin verifies these before you can claim items.")
+            _org_fields(p)
+        st.caption("Don't enter personal contact details. After signing up you'll get a recovery code — "
+                   "save it so you can reset your password.")
+        st.button("Create account", type="primary", key=f"{p}_create", width="stretch",
+                  on_click=_do_sign_up, args=(role,))
+
+
 def _door(role):
     title, text = ROLE_TEXT[role]
-    st.markdown(f"<div class='mc-role'><h4>{title}</h4><p>{ui.escape(text)}</p></div>", unsafe_allow_html=True)
-    left, right = st.columns(2, gap="large")
-    with left, st.container(border=True):
-        ui.card_title(f"Sign in as {title.lower()}")
+    st.caption(text)
+    with st.container(border=True):
         st.text_input("Admin email" if role == "admin" else "Username", key=f"acct_{role}_user")
         st.text_input("Password", type="password", key=f"acct_{role}_pw")
         st.button("Sign in", type="primary", key=f"acct_{role}_login", width="stretch",
                   on_click=_do_sign_in, args=(role,))
-        if role == "admin":
-            st.caption("Forgot the admin password? Change MEDICYCLE_ADMIN_PASSWORD in the app's secrets and restart.")
-        else:
-            _forgot(role)
-    with right:
-        if role == "admin":
-            with st.container(border=True):
-                ui.card_title("No sign-up for admins")
-                st.write("MediCycle has one admin account, set up by the owner with a secret password, so nobody "
-                         "can make themselves an admin.")
-            return
-        with st.container(border=True):
-            p = f"acct_new_{role}"
-            ui.card_title(f"New here? Create a {title.lower()} account")
-            a, b = st.columns(2)
-            a.text_input("Username", key=f"{p}_user", help="3–30 letters or numbers. Not your email.")
-            b.text_input("Display name", key=f"{p}_name", max_chars=60)
-            a, b = st.columns(2)
-            a.text_input("Password (10+ characters)", type="password", key=f"{p}_pw")
-            b.text_input("Repeat password", type="password", key=f"{p}_pw2")
-            other = "an organization" if role == "vendor" else "a vendor (I also want to give away medicine)"
-            also = st.checkbox(f"This account is also {other}", key=f"{p}_also")
-            if role == "organization" or also:
-                st.markdown("**Organization details** — an admin verifies these before you can claim items.")
-                _org_fields(p)
-            st.caption("Don't enter personal contact details. After signing up you'll get a recovery code — "
-                       "save it so you can reset your password.")
-            st.button("Create account", type="primary", key=f"{p}_create", width="stretch",
-                      on_click=_do_sign_up, args=(role,))
+    if role == "admin":
+        st.caption("There's one admin account, set up by the owner. Nobody can sign up as an admin.")
+    else:
+        _forgot(role)
+        _create(role)
 
 
 def _add_role(role):
@@ -214,23 +209,21 @@ def my_account(account):
 
 
 def show():
-    ui.strip()
     account = current_account()
     if account:
+        ui.strip()
         my_account(account)
         ui.footer()
         return
-    ui.hero("Sign in", "Welcome to MediCycle.", "Pick how you use MediCycle. One account can be both a vendor "
-            "and an organization.", small=True)
-    wanted = st.session_state.pop("acct_wanted", None)
-    if wanted:
-        st.info("Sign in (or create an account) to continue.", icon=":material/lock:")
-    ui.flash("acct_flash")
-    tabs = st.tabs(["Vendor", "Organization", "Admin"])
-    for tab, role in zip(tabs, ("vendor", "organization", "admin")):
-        with tab:
-            _door(role)
-    ui.footer()
+    ui.hero("Sign in", "Welcome to MediCycle.", "Sign in to continue.", small=True)
+    _, mid, _ = st.columns([1, 1.3, 1])
+    with mid:
+        st.session_state.pop("acct_wanted", None)
+        ui.flash("acct_flash")
+        tabs = st.tabs(["Vendor", "Organization", "Admin"])
+        for tab, role in zip(tabs, ("vendor", "organization", "admin")):
+            with tab:
+                _door(role)
 
 
 show()
