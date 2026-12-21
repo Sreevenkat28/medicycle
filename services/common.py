@@ -1,6 +1,7 @@
 """Shared service helpers: safe error handling that never leaks internals."""
 import functools
 import logging
+import os
 import sqlite3
 
 logger = logging.getLogger(__name__)
@@ -11,6 +12,17 @@ UNEXPECTED_MESSAGE = "Something went wrong. Nothing was saved or confirmed."
 
 class ServiceError(ValueError):
     """A problem the user can fix; the message is safe to display."""
+
+
+def read_secret(name):
+    value = os.environ.get(name)
+    if value:
+        return value
+    try:  # Streamlit secrets (Streamlit Cloud → App settings → Secrets)
+        import streamlit as st
+        return st.secrets.get(name)
+    except Exception:
+        return None
 
 
 def safe(fn):

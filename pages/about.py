@@ -19,8 +19,8 @@ def show():
     _, mid, _ = st.columns([1, 2, 1])
     with mid:
         with st.expander("Privacy in short"):
-            st.markdown("- We store your username, display name and a scrambled (hashed) password. No email or phone "
-                        "number is needed to sign up.\n"
+            st.markdown("- We store your email, username, display name and a scrambled (hashed) password. Your email is "
+                        "only used to send sign-in codes.\n"
                         "- We store the items, photos, organization details and reports you add.\n"
                         "- Item photos are seen only by you, admins and verified organizations.\n"
                         "- No analytics or ads.")

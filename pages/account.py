@@ -5,6 +5,7 @@ import streamlit as st
 from components import ui
 from components.session import ROLE_PAGES, current_account, has_role, sign_in_as
 from services import auth_service
+from services.verification import CODE_MINUTES, mask
 from services.geo import CITY_NAMES, DEFAULT_CITY
 
 ROLE_TEXT = {
@@ -33,21 +34,14 @@ def _org_from_state(prefix):
 
 
 def _do_sign_in(role):
+    """Step 1: the password. The person isn't signed in until the emailed code is checked."""
     g = st.session_state.get
-    res = auth_service.sign_in(g(f"acct_{role}_user", ""), g(f"acct_{role}_pw", ""))
+    res = auth_service.begin_sign_in(g(f"acct_{role}_user", ""), g(f"acct_{role}_pw", ""))
     st.session_state[f"acct_{role}_pw"] = ""
-    if not res["ok"]:
-        st.session_state["acct_flash"] = res
-        return
-    from data.repository import get_account
-    account = get_account(res["account_id"])
-    st.session_state["account_id"] = account["id"]
-    if has_role(account, role):
-        sign_in_as(account["id"], role)
+    if res["ok"]:
+        st.session_state["acct_pending"] = {**res, "kind": "signin", "role": role}
     else:
-        st.session_state["acct_flash"] = {
-            "ok": True, "message": f"Signed in. This account isn't set up as {ROLE_TEXT[role][0].lower()} yet — "
-                                   "add that role below."}
+        st.session_state["acct_flash"] = res
 
 
 def _do_sign_up(role):
@@ -56,16 +50,76 @@ def _do_sign_up(role):
     as_vendor = role == "vendor" or bool(g(f"{p}_also"))
     as_org = role == "organization" or bool(g(f"{p}_also"))
     org = _org_from_state(p) if as_org else None
-    res = auth_service.sign_up(g(f"{p}_user", ""), g(f"{p}_name", ""), g(f"{p}_pw", ""), g(f"{p}_pw2", ""),
-                               as_vendor, as_org, org)
+    res = auth_service.begin_sign_up(g(f"{p}_email", ""), g(f"{p}_user", ""), g(f"{p}_name", ""), g(f"{p}_pw", ""),
+                                     g(f"{p}_pw2", ""), as_vendor, as_org, org)
     st.session_state[f"{p}_pw"] = st.session_state[f"{p}_pw2"] = ""
     if res["ok"]:
-        # stay on My account so the recovery code is seen before going anywhere else
-        st.session_state["account_id"] = res["account_id"]
-        st.session_state["acct_recovery_code"] = res["recovery_code"]
-        st.session_state["acct_flash"] = {"ok": True, "message": "Account created. Welcome to MediCycle!"}
+        st.session_state["acct_pending"] = {**res, "kind": "signup", "role": role}
     else:
         st.session_state["acct_flash"] = res
+
+
+def _do_verify():
+    """Step 2: the emailed code. Only this signs anyone in."""
+    pending = st.session_state.get("acct_pending")
+    if not pending:
+        return
+    code = st.session_state.get("acct_otp", "")
+    st.session_state["acct_otp"] = ""
+    if pending["kind"] == "signup":
+        res = auth_service.finish_sign_up(pending["challenge_id"], code, pending["record"])
+    else:
+        res = auth_service.finish_sign_in(pending["challenge_id"], code)
+    if not res["ok"]:
+        st.session_state["acct_flash"] = res
+        return
+    st.session_state.pop("acct_pending")
+    st.session_state["account_id"] = res["account_id"]
+    if pending["kind"] == "signup":
+        # stay on My account so the recovery code is seen before going anywhere else
+        st.session_state["acct_recovery_code"] = res["recovery_code"]
+        st.session_state["acct_flash"] = {"ok": True, "message": "Email verified and account created. Welcome!"}
+    elif has_role(current_account(), pending["role"]):
+        sign_in_as(res["account_id"], pending["role"])
+    else:
+        st.session_state["acct_flash"] = {
+            "ok": True, "message": f"Signed in. This account isn't set up as {ROLE_TEXT[pending['role']][0].lower()} — "
+                                   "see your roles below."}
+
+
+def _send_code():
+    """Send another code, or the first one for an older account that is adding its email."""
+    pending = st.session_state.get("acct_pending")
+    if not pending:
+        return
+    if pending["kind"] == "signup":
+        res = auth_service.resend_sign_up_code(pending["email"])
+    else:
+        new_email = pending.get("email") or st.session_state.get("acct_add_email", "")
+        res = auth_service.send_sign_in_code(pending["account_id"], new_email)
+    if res["ok"]:
+        st.session_state["acct_pending"] = {**pending, **res, "need_email": False}
+        res = {"ok": True, "message": "Code sent."}
+    st.session_state["acct_flash"] = res
+
+
+def _cancel():
+    st.session_state.pop("acct_pending", None)
+
+
+def _code_step(pending):
+    with st.container(border=True):
+        if pending.get("need_email"):
+            ui.card_title("Add your email", "Your account doesn't have one yet")
+            st.text_input("Email", key="acct_add_email")
+            st.button("Send code", key="acct_add_email_btn", type="primary", width="stretch", on_click=_send_code)
+        else:
+            ui.card_title("Check your email", f"We sent a 6-digit code to {mask(pending['email'])}")
+            st.text_input("Verification code", key="acct_otp", max_chars=7, placeholder="123456")
+            st.button("Verify", key="acct_otp_btn", type="primary", width="stretch", on_click=_do_verify)
+            st.caption(f"The code works once and lasts {CODE_MINUTES} minutes. Not there? Check your spam folder.")
+            st.button("Send a new code", key="acct_otp_resend", width="stretch", on_click=_send_code)
+        st.button("Start again", key="acct_otp_cancel", type="tertiary", on_click=_cancel)
 
 
 def _do_reset(role):
@@ -74,8 +128,7 @@ def _do_reset(role):
     res = auth_service.reset_password(g(f"{p}_user", ""), g(f"{p}_code", ""), g(f"{p}_pw", ""), g(f"{p}_pw2", ""))
     for k in ("code", "pw", "pw2"):
         st.session_state[f"{p}_{k}"] = ""
-    if res["ok"]:
-        st.session_state["account_id"] = res["account_id"]
+    if res["ok"]:  # they still sign in with the new password and an email code
         st.session_state["acct_recovery_code"] = res["recovery_code"]
     st.session_state["acct_flash"] = res
 
@@ -83,9 +136,9 @@ def _do_reset(role):
 def _forgot(role):
     p = f"acct_{role}_forgot"
     with st.expander("Forgot password?"):
-        st.caption("Enter your username and the recovery code you saved when you signed up. Lost it too? Ask a "
+        st.caption("Enter your email or username and the recovery code you saved when you signed up. Lost it too? Ask a "
                    "MediCycle admin for a one-time reset code.")
-        st.text_input("Username", key=f"{p}_user")
+        st.text_input("Email or username", key=f"{p}_user")
         st.text_input("Recovery or reset code", key=f"{p}_code", placeholder="XXXX-XXXX-XXXX-XXXX")
         a, b = st.columns(2)
         a.text_input("New password", type="password", key=f"{p}_pw")
@@ -98,6 +151,7 @@ def _create(role):
     p = f"acct_new_{role}"
     with st.expander(f"New here? Create a {title} account" if role == "vendor"
                      else f"New here? Create an {title} account"):
+        st.text_input("Email", key=f"{p}_email", help="We send a code here now and each time you sign in.")
         st.text_input("Username", key=f"{p}_user", help="3–30 letters or numbers. Not your email.")
         st.text_input("Display name", key=f"{p}_name", max_chars=60)
         a, b = st.columns(2)
@@ -108,7 +162,7 @@ def _create(role):
         if role == "organization" or also:
             st.markdown("**Organization details** — an admin verifies these before you can claim items.")
             _org_fields(p)
-        st.caption("Don't enter personal contact details. After signing up you'll get a recovery code — "
+        st.caption("Your email stays private and is only used for codes. After signing up you'll get a recovery code — "
                    "save it so you can reset your password.")
         st.button("Create account", type="primary", key=f"{p}_create", width="stretch",
                   on_click=_do_sign_up, args=(role,))
@@ -118,7 +172,7 @@ def _door(role):
     title, text = ROLE_TEXT[role]
     st.caption(text)
     with st.container(border=True):
-        st.text_input("Admin email" if role == "admin" else "Username", key=f"acct_{role}_user")
+        st.text_input("Admin email" if role == "admin" else "Email or username", key=f"acct_{role}_user")
         st.text_input("Password", type="password", key=f"acct_{role}_pw")
         st.button("Sign in", type="primary", key=f"acct_{role}_login", width="stretch",
                   on_click=_do_sign_in, args=(role,))
@@ -223,6 +277,10 @@ def show():
     with mid:
         st.session_state.pop("acct_wanted", None)
         ui.flash("acct_flash")
+        _recovery_notice()
+        if st.session_state.get("acct_pending"):
+            _code_step(st.session_state["acct_pending"])
+            return
         tabs = st.tabs(["Vendor", "Organization", "Admin"])
         for tab, role in zip(tabs, ("vendor", "organization", "admin")):
             with tab:

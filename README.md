@@ -56,9 +56,21 @@ To use a different admin sign-in, set `MEDICYCLE_ADMIN_USERNAME` as well. Any ot
 
 Never commit the password. To change the admin password, change the secret and restart.
 
+### Email codes
+
+Signing up and every sign-in (admin included) need a 6-digit code sent by email. Codes last 10 minutes, work once
+and allow 5 tries. Without these secrets nobody can sign in:
+
+```toml
+MEDICYCLE_SMTP_USER = "sender@gmail.com"
+MEDICYCLE_SMTP_PASSWORD = "app-password"   # for Gmail, a Google app password, not the normal one
+```
+
+Other providers: also set `MEDICYCLE_SMTP_HOST` and `MEDICYCLE_SMTP_PORT` (465, or 587 for STARTTLS).
+
 ### Password reset
 
-There is no email, so resets work without one:
+Resets use codes instead of email:
 
 - At sign-up, everyone gets a one-time **recovery code**. **Forgot password?** (username + code) sets a
   new password and gives out a new code.

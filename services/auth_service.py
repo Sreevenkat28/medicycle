@@ -6,13 +6,13 @@ the MEDICYCLE_ADMIN_PASSWORD secret (see ensure_admin)."""
 import hashlib
 import hmac
 import logging
-import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
 from data import repository
-from services.common import ServiceError, safe
+from services import verification
+from services.common import ServiceError, read_secret as _secret, safe
 from services.geo import CITIES, country_of
 from services.validation import MIN_PASSWORD, looks_personal, validate_organization_details
 
@@ -102,31 +102,129 @@ def _validate_signup(username, display_name, password, password_again, as_vendor
     return errors
 
 
-@safe
-def sign_up(username, display_name, password, password_again, as_vendor, as_org, org=None):
-    """Create an account. If as_org, `org` holds name, city, description, accepts, website, min_months."""
+def _check_sign_up(username, display_name, password, password_again, as_vendor, as_org, org):
     errors = _validate_signup(username, display_name, password, password_again, as_vendor, as_org)
     if as_org:
         org = org or {}
         errors += validate_organization_details(org.get("name"), org.get("city"), org.get("description"),
                                                 org.get("accepts"), org.get("website"), org.get("min_months"))
-    if errors:
-        return {"ok": False, "errors": errors}
-    username = username.strip()
+    return errors
+
+
+def _check_available(username, org, email):
     if repository.username_taken(username) or username.lower() in {ADMIN_USERNAME_DEFAULT, (admin_username() or "").lower()}:
         raise ServiceError("That username is taken. Choose another one.")
-    if as_org and repository.organization_name_taken(org["name"].strip()):
+    if org and repository.organization_name_taken(org["name"].strip()):
         raise ServiceError("An organization with that name is already listed.")
+    if email and (is_owner_email(email) or email == (admin_username() or "").lower()
+                  or repository.get_account_auth_by_email(email)):
+        raise ServiceError("That email can't be used for a new account. If it's yours, sign in instead.")
+
+
+def _create(record):
+    _check_available(record["username"], record["org"], record.get("email"))
     created = _now().isoformat()
     recovery_code = new_code()
     account_id = repository.create_account({
-        "username": username, "display_name": display_name.strip(), "password_hash": hash_password(password),
-        "is_vendor": bool(as_vendor), "is_org": bool(as_org), "recovery_hash": _hash_code(recovery_code),
-        "created_at": created,
+        "username": record["username"], "display_name": record["display_name"],
+        "password_hash": record["password_hash"], "is_vendor": record["is_vendor"], "is_org": bool(record["org"]),
+        "recovery_hash": _hash_code(recovery_code), "email": record.get("email"), "created_at": created,
     })
-    if as_org:
-        _create_org(account_id, org, created)
+    if record["org"]:
+        _create_org(account_id, record["org"], created)
     return {"ok": True, "account_id": account_id, "recovery_code": recovery_code}
+
+
+def _record(username, display_name, password, as_vendor, as_org, org):
+    return {"username": username.strip(), "display_name": display_name.strip(),
+            "password_hash": hash_password(password), "is_vendor": bool(as_vendor), "org": org if as_org else None}
+
+
+@safe
+def sign_up(username, display_name, password, password_again, as_vendor, as_org, org=None):
+    """Create an account without an email check. The app uses begin_sign_up / finish_sign_up instead.
+    If as_org, `org` holds name, city, description, accepts, website, min_months."""
+    errors = _check_sign_up(username, display_name, password, password_again, as_vendor, as_org, org)
+    if errors:
+        return {"ok": False, "errors": errors}
+    return _create(_record(username, display_name, password, as_vendor, as_org, org))
+
+
+@safe
+def begin_sign_up(email, username, display_name, password, password_again, as_vendor, as_org, org=None):
+    """Check the form and email a code. Nothing is saved until finish_sign_up; `record` is kept by the session."""
+    errors = _check_sign_up(username, display_name, password, password_again, as_vendor, as_org, org)
+    if errors:
+        return {"ok": False, "errors": errors}
+    email = verification.clean_email(email)
+    _check_available(username.strip(), org if as_org else None, email)
+    record = _record(username, display_name, password, as_vendor, as_org, org)
+    return {"ok": True, "challenge_id": verification.send_code(email, "signup"), "email": email, "record": record}
+
+
+@safe
+def finish_sign_up(challenge_id, code, record):
+    checked = verification.check_code(challenge_id, code, "signup")
+    return _create({**record, "email": checked["email"]})
+
+
+def _find_auth(identifier):
+    """Accounts can sign in with their username or their verified email."""
+    identifier = (identifier or "").strip()
+    return repository.get_account_auth(identifier) or repository.get_account_auth_by_email(identifier)
+
+
+def _login_email(auth):
+    """Where this account's codes go. The admin's sign-in name is itself an email."""
+    if auth["is_admin"] and "@" in auth["username"]:
+        return auth["username"].lower()
+    return auth["email"]
+
+
+@safe
+def begin_sign_in(identifier, password):
+    """Step 1: password. Step 2: a code emailed to the account. Accounts made before emails existed get
+    need_email, and the caller asks for one with send_sign_in_code."""
+    res = sign_in(identifier, password)
+    if not res["ok"]:
+        return res
+    email = _login_email(repository.get_account_auth_by_id(res["account_id"]))
+    if not email:
+        return {"ok": True, "account_id": res["account_id"], "need_email": True}
+    return send_sign_in_code(res["account_id"])
+
+
+@safe
+def send_sign_in_code(account_id, new_email=None):
+    """Call only after the password was checked. new_email is used only if the account has none yet."""
+    auth = repository.get_account_auth_by_id(account_id)
+    if auth is None:
+        raise ServiceError("Start again from the sign-in form.")
+    email = _login_email(auth)
+    if not email:
+        email = verification.clean_email(new_email)
+        if is_owner_email(email) or repository.get_account_auth_by_email(email):
+            raise ServiceError("That email can't be used for this account.")
+    return {"ok": True, "account_id": account_id, "email": email,
+            "challenge_id": verification.send_code(email, "signin", account_id)}
+
+
+@safe
+def finish_sign_in(challenge_id, code):
+    checked = verification.check_code(challenge_id, code, "signin")
+    auth = repository.get_account_auth_by_id(checked["account_id"])
+    if auth is None:
+        raise ServiceError("Start again from the sign-in form.")
+    if not _login_email(auth):
+        if repository.get_account_auth_by_email(checked["email"]):
+            raise ServiceError("That email can't be used for this account.")
+        repository.set_account_email(auth["id"], checked["email"])
+    return {"ok": True, "account_id": auth["id"]}
+
+
+@safe
+def resend_sign_up_code(email):
+    return {"ok": True, "email": email, "challenge_id": verification.send_code(email, "signup")}
 
 
 def _create_org(account_id, org, created):
@@ -165,10 +263,11 @@ def add_role(account_id, role, org=None):
 
 @safe
 def sign_in(username, password):
-    """Same message for unknown user and wrong password; locks for 15 minutes after 5 failures."""
+    """The password step only; the app follows it with an email code (begin_sign_in).
+    Same message for unknown user and wrong password; locks for 15 minutes after 5 failures."""
     generic = "Username and password don't match."
     username = (username or "").strip()
-    auth = repository.get_account_auth(username)
+    auth = _find_auth(username)
     if auth is None:
         _create_owner_admin(username)
         auth = repository.get_account_auth(username)
@@ -197,7 +296,7 @@ def reset_password(username, code, new_password, new_again):
     Wrong codes count towards the same lockout as sign-in. Returns a fresh recovery code."""
     generic = "That username and code don't match."
     _check_new_password(new_password, new_again)
-    auth = repository.get_account_auth((username or "").strip())
+    auth = _find_auth(username)
     if auth is None:
         check_password("x", _DUMMY_HASH)
         raise ServiceError(generic)
@@ -216,7 +315,7 @@ def reset_password(username, code, new_password, new_again):
     repository.set_password(auth["id"], hash_password(new_password), _hash_code(recovery_code))
     logger.info("Password reset for account %s (%s)", auth["id"], "recovery code" if by_recovery else "admin code")
     return {"ok": True, "account_id": auth["id"], "recovery_code": recovery_code,
-            "message": "Password changed. You can sign in with it now."}
+            "message": "Password changed. Save your new recovery code, then sign in."}
 
 
 @safe
@@ -264,17 +363,6 @@ def issue_reset_code(admin_id, account_id):
     logger.info("Admin %s issued a reset code for account %s", admin_id, account_id)
     return {"ok": True, "code": code, "username": target["username"], "expires": expires,
             "message": f"Reset code for {target['username']} made. It works once, for {RESET_HOURS} hours."}
-
-
-def _secret(name):
-    value = os.environ.get(name)
-    if value:
-        return value
-    try:  # Streamlit secrets (Streamlit Cloud → App settings → Secrets)
-        import streamlit as st
-        return st.secrets.get(name)
-    except Exception:
-        return None
 
 
 def is_owner_email(username):

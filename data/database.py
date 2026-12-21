@@ -16,7 +16,7 @@ from data.directory import LAST_CHECKED, PROGRAMS
 logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "medicycle.db"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 def get_db_path():
@@ -56,6 +56,7 @@ _TABLES = [
         recovery_hash TEXT,
         reset_hash TEXT,
         reset_expires TEXT,
+        email TEXT,
         created_at TEXT NOT NULL
     )
     """,
@@ -163,18 +164,33 @@ _TABLES = [
         FOREIGN KEY (reporter_account_id) REFERENCES accounts(id)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS email_codes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        account_id INTEGER,
+        salt TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        tries INTEGER NOT NULL DEFAULT 0,
+        used INTEGER NOT NULL DEFAULT 0,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    "CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts(email)",
 ]
 
-_ALL_TABLES = ("issues", "donation_events", "donation_photos", "donations", "donation_requests",
+_ALL_TABLES = ("email_codes", "issues", "donation_events", "donation_photos", "donations", "donation_requests",
                "organizations", "accounts")
 
 
 def _migrate(conn):
     """Older versions held only demo or anonymous test data (no accounts), so they are dropped."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version == 3:  # v4 only adds password-recovery columns: keep accounts and items
+    if version in (3, 4):  # v4 and v5 only add account columns: keep accounts and items
         existing = {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}
-        for column in ("recovery_hash", "reset_hash", "reset_expires"):
+        for column in ("recovery_hash", "reset_hash", "reset_expires", "email"):
             if existing and column not in existing:
                 conn.execute(f"ALTER TABLE accounts ADD COLUMN {column} TEXT")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")

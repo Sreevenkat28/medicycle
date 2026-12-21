@@ -25,12 +25,12 @@ def create_account(record):
         cur = conn.execute(
             """
             INSERT INTO accounts (username, display_name, password_hash, is_vendor, is_org, is_admin, recovery_hash,
-                                  created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                  email, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (record["username"], record["display_name"], record["password_hash"], int(record["is_vendor"]),
              int(record["is_org"]), int(record.get("is_admin", False)), record.get("recovery_hash"),
-             record["created_at"]),
+             record.get("email"), record["created_at"]),
         )
         return cur.lastrowid
 
@@ -46,7 +46,7 @@ def get_account_auth(username):
     with get_connection() as conn:
         row = conn.execute(
             f"SELECT {ACCOUNT_COLUMNS}, password_hash, failed_logins, locked_until, recovery_hash, reset_hash, "
-            "reset_expires FROM accounts WHERE username = ?",
+            "reset_expires, email FROM accounts WHERE username = ?",
             (username,),
         ).fetchone()
     return dict(row) if row else None
@@ -76,6 +76,59 @@ def set_reset_code(account_id, reset_hash, reset_expires):
     with get_connection() as conn:
         conn.execute("UPDATE accounts SET reset_hash = ?, reset_expires = ? WHERE id = ?",
                      (reset_hash, reset_expires, account_id))
+
+
+def get_account_auth_by_email(email):
+    with get_connection() as conn:
+        row = conn.execute("SELECT username FROM accounts WHERE email = ?", ((email or "").lower(),)).fetchone()
+    return get_account_auth(row["username"]) if row else None
+
+
+def set_account_email(account_id, email):
+    with get_connection() as conn:
+        conn.execute("UPDATE accounts SET email = ? WHERE id = ?", (email, account_id))
+
+
+# ---- one-time email codes --------------------------------------------------
+def create_email_code(record, cooldown_since, hour_since, day_since, max_hour, max_day):
+    """Store a code unless a sending limit is reached (then None). Older codes for the purpose are cancelled."""
+    with get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("DELETE FROM email_codes WHERE created_at < ?", (day_since,))
+        recent, hourly = conn.execute(
+            "SELECT COALESCE(SUM(created_at > ?), 0), COALESCE(SUM(created_at > ?), 0) FROM email_codes "
+            "WHERE email = ?", (cooldown_since, hour_since, record["email"])).fetchone()
+        total = conn.execute("SELECT COUNT(*) FROM email_codes").fetchone()[0]
+        if recent or hourly >= max_hour or total >= max_day:
+            return None
+        conn.execute("UPDATE email_codes SET used = 1 WHERE email = ? AND purpose = ?",
+                     (record["email"], record["purpose"]))
+        return conn.execute(
+            "INSERT INTO email_codes (email, purpose, account_id, salt, code_hash, expires_at, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (record["email"], record["purpose"], record["account_id"], record["salt"], record["code_hash"],
+             record["expires_at"], record["created_at"])).lastrowid
+
+
+def delete_email_code(challenge_id):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM email_codes WHERE id = ?", (challenge_id,))
+
+
+def try_email_code(challenge_id, purpose, now, max_tries):
+    """Count one try and return the code row, or None if it's expired, used or out of tries."""
+    with get_connection() as conn:
+        cur = conn.execute("UPDATE email_codes SET tries = tries + 1 WHERE id = ? AND purpose = ? AND used = 0 "
+                           "AND expires_at > ? AND tries < ?", (challenge_id, purpose, now, max_tries))
+        if cur.rowcount == 0:
+            return None
+        return dict(conn.execute("SELECT * FROM email_codes WHERE id = ?", (challenge_id,)).fetchone())
+
+
+def use_email_code(challenge_id):
+    with get_connection() as conn:
+        return conn.execute("UPDATE email_codes SET used = 1 WHERE id = ? AND used = 0",
+                            (challenge_id,)).rowcount == 1
 
 
 def username_taken(username):

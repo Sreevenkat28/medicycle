@@ -9,7 +9,8 @@ FAQ = [
      "medicine, so selling between people would be illegal. Nothing on MediCycle has a price."),
     ("Why do I need an account?",
      "So items, offers, problem reports and returns can be tied to a real vendor or organization. One account can be "
-     "both a vendor and an organization. We only ask for a username, a display name and a password."),
+     "both a vendor and an organization. We ask for an email, a username, a display name and a password. "
+     "We email you a one-time code when you sign up and each time you sign in."),
     ("Who are the admins?",
      "MediCycle team members. They check every item's details and photos before it goes into stock, verify "
      "organizations, and decide on problem reports and return requests. Nobody can sign up as an admin."),
@@ -135,17 +136,17 @@ def show():
         a, b, c = st.columns(3, gap="medium")
         with a.container(border=True):
             ui.card_title("What we store")
-            st.markdown("- Your username, display name and a *hash* of your password\n"
+            st.markdown("- Your email (only for sign-in codes), username, display name and a *hash* of your password\n"
                         "- Item details and photos (re-saved without location data)\n"
                         "- Organizations' public details\n"
                         "- Status changes, reports and admin notes with timestamps")
         with b.container(border=True):
             ui.card_title("What you must not enter")
-            st.markdown("- Names, addresses, phone numbers, emails\n- Patient, prescription or diagnosis details\n"
+            st.markdown("- Names, addresses, phone numbers or emails in listings\n- Patient, prescription or diagnosis details\n"
                         "- Photos that show a person, a name or a prescription label")
         with c.container(border=True):
             ui.card_title("Good to know")
-            st.markdown("- No email or phone number needed\n- No analytics or ads\n"
+            st.markdown("- Your email is never shown to vendors or organizations\n- No analytics or ads\n"
                         "- Photos are seen only by admins and verified organizations\n"
                         "- The hosted database can be reset when the app restarts")
 
@@ -166,7 +167,7 @@ def show():
                 "collect, store, ship or dispense it. Only the receiving organization decides.\n"
                 "6. MediCycle never takes custody of medicine. Any handover happens outside MediCycle.\n"
                 "7. You must follow all laws that apply to you and to the organization.\n"
-                "8. Do not enter personal information.")
+                "8. Do not enter personal information in listings, notes or reports.")
     ui.footer()
 
 

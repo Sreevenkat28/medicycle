@@ -1,5 +1,13 @@
 # Changelog and deviations from the specification
 
+## 0.8.0 — Email verification codes
+
+- Sign-up needs an email, and the account is created only after its 6-digit code is entered.
+- Every sign-in, admin included, needs the password and then an emailed code. Email or username both work.
+- Codes are hashed, last 10 minutes, work once and allow 5 tries. Sending is rate limited.
+- Resetting a password no longer signs you in directly.
+- Needs `MEDICYCLE_SMTP_USER` and `MEDICYCLE_SMTP_PASSWORD`. Schema v5 keeps existing accounts.
+
 ## 0.7.1 — Owner's admin account
 
 - The admin account is tied to the owner's email (stored as a hash) and created on its first sign-in. Only
