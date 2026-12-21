@@ -238,27 +238,25 @@ def _create_org(account_id, org, created):
 
 
 @safe
-def add_role(account_id, role, org=None):
-    """Let an existing account also become a vendor or an organization."""
+def set_up_org(account_id, org):
+    """Add organization details for an account that already has the organization role but no details yet."""
     account = repository.get_account(account_id)
-    if account is None:
-        raise ServiceError("Sign in first.")
-    if role == "vendor":
-        repository.set_account_roles(account_id, is_vendor=True)
-        return {"ok": True, "message": "You can now list medicines as a vendor."}
-    if role == "organization":
-        if repository.get_organization_for_account(account_id) is None:
-            org = org or {}
-            errors = validate_organization_details(org.get("name"), org.get("city"), org.get("description"),
-                                                   org.get("accepts"), org.get("website"), org.get("min_months"))
-            if errors:
-                return {"ok": False, "errors": errors}
-            if repository.organization_name_taken(org["name"].strip()):
-                raise ServiceError("An organization with that name is already listed.")
-            _create_org(account_id, org, _now().isoformat())
-        repository.set_account_roles(account_id, is_org=True)
-        return {"ok": True, "message": "Organization added. An admin will verify it before you can claim items."}
-    raise ServiceError("Unknown role.")
+    if account is None or not account["is_org"]:
+        raise ServiceError("This account isn't an organization account.")
+    if repository.get_organization_for_account(account_id):
+        raise ServiceError("Your organization is already set up.")
+    errors = validate_organization_details(org.get("name"), org.get("city"), org.get("description"),
+                                           org.get("accepts"), org.get("website"), org.get("min_months"))
+    if errors:
+        return {"ok": False, "errors": errors}
+    if repository.organization_name_taken(org["name"].strip()):
+        raise ServiceError("An organization with that name is already listed.")
+    _create_org(account_id, org, _now().isoformat())
+    if account["is_admin"]:  # the admin is who verifies organizations
+        repository.set_organization_verification(repository.get_organization_for_account(account_id)["id"],
+                                                 "verified", "Set up by the admin")
+        return {"ok": True, "message": "Organization added and verified."}
+    return {"ok": True, "message": "Organization added. An admin will verify it before you can claim items."}
 
 
 @safe

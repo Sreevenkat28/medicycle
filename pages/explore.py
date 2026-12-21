@@ -5,7 +5,7 @@ from components.nav import prepare_donate
 from data.repository import list_donations, list_organizations, list_requests
 from services.availability import summarize
 from services.expiry import BANDS, band
-from components.nav import goto
+from components.session import current_account, has_role
 from services.geo import CITIES, CITY_NAMES, DEFAULT_CITY, distance_km, sort_by_distance
 from services.workflow import URGENCIES, status_label
 
@@ -75,8 +75,7 @@ def needs_tab():
     st.caption(f"{len(rows)} open request(s), most urgent and nearest first.")
     if not rows:
         st.info("No open requests right now. Requests come from organizations that have joined MediCycle.")
-        st.button("Run an organization? Join MediCycle", key="req_join", on_click=goto,
-                  args=("pages/account.py",))
+    can_give = has_role(current_account(), "vendor")
     for row_start in range(0, len(rows), 3):
         cols = st.columns(3)
         for col, r in zip(cols, rows[row_start:row_start + 3]):
@@ -87,8 +86,9 @@ def needs_tab():
                          ui.chip(f"{r['km']:,.0f} km", "teal"))
                 if r["note"]:
                     ui.card_body(r["note"])
-                st.button("I have this", key=f"req_offer_{r['id']}", type="primary", width="stretch",
-                          on_click=prepare_donate, kwargs={"request": r, "city": city})
+                if can_give:
+                    st.button("I have this", key=f"req_offer_{r['id']}", type="primary", width="stretch",
+                              on_click=prepare_donate, kwargs={"request": r, "city": city})
 
 
 def availability_tab():

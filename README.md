@@ -12,7 +12,7 @@ unopened medicines with charitable organizations that may be able to use them.
 |---|---|
 | Opening story | **Home**: a smooth, scroll-driven animation in seven scenes (cabinet → inside the bottle → one pill → admin check → globe of real cities → handover → donation card). |
 | Sign-in first | Signed-out visitors see only **Sign in** and a short **About** page. Every other page needs an account. |
-| Accounts and roles | **Sign in**: one account can be a **vendor** (gives medicine), an **organization** (receives medicine), or both. Admins can't sign up; see below. |
+| Accounts and roles | **Sign in**: one account can be a **vendor** (gives medicine), an **organization** (receives medicine), or both, chosen at sign-up. People see only their own role's pages; the admin sees everything and can add a second role to an account. Admins can't sign up; see below. |
 | Listing medicine | **Vendor → List an item**: a donation card with medicine, strength, form, quantity, expiry month, batch/lot, manufacturer, 1–3 photos and four safety declarations. |
 | Admin review | **Admin → Review queue**: an admin checks the photos, details and expiry against a checklist before an item goes into stock, or rejects it with a note the vendor sees. Admins also verify organizations. |
 | Stock and claiming | **Organization → Stock**: verified organizations claim admin-checked items, answer direct offers, post requests and record receipt. |

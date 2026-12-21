@@ -3,34 +3,16 @@ the same person can be a vendor and an organization with one login."""
 import streamlit as st
 
 from components import ui
+from components.org_form import org_fields, org_from_state
 from components.session import ROLE_PAGES, current_account, has_role, sign_in_as
 from services import auth_service
 from services.verification import CODE_MINUTES, mask
-from services.geo import CITY_NAMES, DEFAULT_CITY
 
 ROLE_TEXT = {
     "vendor": ("Vendor", "Give away sealed, in-date medicine you no longer need. Free — nothing is sold."),
     "organization": ("Organization", "Clinics, charities and NGOs: claim verified medicine and post what you need."),
     "admin": ("Admin", "MediCycle staff: check items and photos, verify organizations, handle returns."),
 }
-
-
-def _org_fields(prefix):
-    st.text_input("Organization name", key=f"{prefix}_org_name", max_chars=80)
-    st.session_state.setdefault(f"{prefix}_org_city", DEFAULT_CITY)
-    st.selectbox("City", CITY_NAMES, key=f"{prefix}_org_city")
-    st.text_area("What you do (one or two sentences)", key=f"{prefix}_org_desc", max_chars=300, height=80)
-    st.text_area("What medicines you can accept", key=f"{prefix}_org_accepts", max_chars=300, height=80)
-    a, b = st.columns(2)
-    a.text_input("Website (optional)", key=f"{prefix}_org_site", placeholder="https://")
-    b.number_input("Min. months before expiry", 0, 36, 3, key=f"{prefix}_org_months")
-
-
-def _org_from_state(prefix):
-    g = st.session_state.get
-    return {"name": g(f"{prefix}_org_name", ""), "city": g(f"{prefix}_org_city"), "description": g(f"{prefix}_org_desc", ""),
-            "accepts": g(f"{prefix}_org_accepts", ""), "website": g(f"{prefix}_org_site", ""),
-            "min_months": int(g(f"{prefix}_org_months", 0))}
 
 
 def _do_sign_in(role):
@@ -49,7 +31,7 @@ def _do_sign_up(role):
     p = f"acct_new_{role}"
     as_vendor = role == "vendor" or bool(g(f"{p}_also"))
     as_org = role == "organization" or bool(g(f"{p}_also"))
-    org = _org_from_state(p) if as_org else None
+    org = org_from_state(p) if as_org else None
     res = auth_service.begin_sign_up(g(f"{p}_email", ""), g(f"{p}_user", ""), g(f"{p}_name", ""), g(f"{p}_pw", ""),
                                      g(f"{p}_pw2", ""), as_vendor, as_org, org)
     st.session_state[f"{p}_pw"] = st.session_state[f"{p}_pw2"] = ""
@@ -161,7 +143,7 @@ def _create(role):
         also = st.checkbox(f"This account is also {other}", key=f"{p}_also")
         if role == "organization" or also:
             st.markdown("**Organization details** — an admin verifies these before you can claim items.")
-            _org_fields(p)
+            org_fields(p)
         st.caption("Your email stays private and is only used for codes. After signing up you'll get a recovery code — "
                    "save it so you can reset your password.")
         st.button("Create account", type="primary", key=f"{p}_create", width="stretch",
@@ -184,12 +166,6 @@ def _door(role):
     else:
         _forgot(role)
         _create(role)
-
-
-def _add_role(role):
-    account = current_account()
-    org = _org_from_state("acct_add") if role == "organization" else None
-    st.session_state["acct_flash"] = auth_service.add_role(account["id"], role, org)
 
 
 def _recovery_notice():
@@ -243,25 +219,16 @@ def my_account(account):
     ui.hero("Account", f"Hi, {account['display_name']}.", "Your roles and where to go next.", small=True)
     ui.flash("acct_flash")
     _recovery_notice()
-    cols = st.columns(3)
-    for col, role in zip(cols, ("vendor", "organization", "admin")):
+    mine = [r for r in ("vendor", "organization", "admin") if has_role(account, r)]
+    for col, role in zip(st.columns(3), mine):
         title, text = ROLE_TEXT[role]
         with col.container(border=True):
-            ui.card_title(title, "Active" if has_role(account, role) else "Not active")
+            ui.card_title(title)
             ui.card_body(text)
-            if has_role(account, role):
-                st.button(f"Open {title.lower()} page", key=f"acct_open_{role}", width="stretch", type="primary",
-                          on_click=lambda r=role: st.session_state.update(_goto=ROLE_PAGES[r]))
-            elif role == "vendor":
-                st.button("Become a vendor too", key="acct_add_vendor", width="stretch",
-                          on_click=_add_role, args=("vendor",))
-            elif role == "organization":
-                with st.expander("Add an organization"):
-                    _org_fields("acct_add")
-                    st.button("Add organization", key="acct_add_org", width="stretch",
-                              on_click=_add_role, args=("organization",))
-            else:
-                st.caption("Set up by the MediCycle team only.")
+            st.button(f"Open {title.lower()} page", key=f"acct_open_{role}", width="stretch", type="primary",
+                      on_click=lambda r=role: st.session_state.update(_goto=ROLE_PAGES[r]))
+    if len(mine) == 1:
+        st.caption("Need another role on this account? Ask the MediCycle admin to add it.")
     security(account)
 
 

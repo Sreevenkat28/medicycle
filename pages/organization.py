@@ -3,9 +3,10 @@ import streamlit as st
 
 from components import ui
 from components.report import report_form
+from components.org_form import org_fields, org_from_state
 from components.session import current_account, has_role
 from data import repository
-from services import donation_service, ngo_service
+from services import auth_service, donation_service, ngo_service
 from services.expiry import BANDS, band
 from services.workflow import URGENCIES, status_label
 
@@ -121,6 +122,10 @@ def requests_tab(account, org):
                              args=(ngo_service.set_request_status, account["id"], r["id"], "CLOSED"))
 
 
+def _set_up(account_id):
+    st.session_state["org_flash"] = auth_service.set_up_org(account_id, org_from_state("org_setup"))
+
+
 def show():
     ui.strip()
     account = current_account()
@@ -134,7 +139,13 @@ def show():
         return
     org = repository.get_organization_for_account(account["id"])
     if org is None:
-        st.warning("Add your organization's details on the My account page first.")
+        ui.flash("org_flash")
+        _, mid, _ = st.columns([1, 2, 1])
+        with mid.container(border=True):
+            ui.card_title("Set up your organization", "Needed before you can claim medicine or post requests")
+            org_fields("org_setup")
+            st.button("Save organization", key="org_setup_btn", type="primary", width="stretch", on_click=_set_up,
+                      args=(account["id"],))
         ui.footer()
         return
     ui.flash("org_flash")

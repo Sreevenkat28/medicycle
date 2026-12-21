@@ -13,7 +13,7 @@ from services.expiry import BAND_30, BAND_90, BAND_EXPIRED, band, days_left, par
 from services.geo import distance_text
 from services.workflow import STATUS_MEANING, status_label, status_name
 
-APP_VERSION = "0.8.1"
+APP_VERSION = "0.9.0"
 
 
 def strip():
@@ -185,6 +185,8 @@ def top_bar(account):
     if account:
         roles = [r for r, f in (("Vendor", account["is_vendor"]), ("Organization", account["is_org"]),
                                 ("Admin", account["is_admin"])) if f]
+        if account["is_admin"]:
+            roles = ["Admin", "all access"]
         who.markdown(f"<div class='mc-who'>Signed in as <b>{escape(account['display_name'])}</b> · "
                      f"{escape(' + '.join(roles))}</div>", unsafe_allow_html=True)
         out.button("Sign out", key="acct_signout", on_click=sign_out, type="tertiary")
@@ -247,8 +249,10 @@ def org_card(org, key, city=None, open_requests=None, details=True):
                 else:
                     st.caption(f"Joined MediCycle on {org['last_checked']}. Not verified yet.")
         if org["source"] == "member" and org.get("verification") == "verified":
-            st.button("Give medicine to them", key=key, width="stretch", on_click=prepare_donate,
-                      kwargs={"org_id": org["id"], "city": city})
+            from components.session import current_account, has_role  # avoid an import cycle at module load
+            if has_role(current_account(), "vendor"):
+                st.button("Give medicine to them", key=key, width="stretch", on_click=prepare_donate,
+                          kwargs={"org_id": org["id"], "city": city})
         elif org["website"]:
             st.link_button("Visit their website ↗", org["website"], width="stretch")
         elif org["source_url"]:

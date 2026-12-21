@@ -125,11 +125,26 @@ def _issue_code(account):
     st.session_state["adm_reset_result"] = res
 
 
+def _give_role(account):
+    g = st.session_state.get
+    st.session_state["adm_role_flash"] = admin_service.give_role(account["id"], g("adm_role_target"),
+                                                                 g("adm_role_role"))
+
+
 def accounts_tab(account):
     accounts = repository.list_accounts()
     st.dataframe([{"Username": a["username"], "Name": a["display_name"],
                    "Roles": ", ".join(roles_of(a)), "Joined": a["created_at"][:10]}
                   for a in accounts], width="stretch", hide_index=True)
+    others = {a["id"]: f"{a['username']} · {a['display_name']}" for a in accounts if not a["is_admin"]}
+    if others:
+        ui.section("Add a role", "Give an account a second role.",
+                   "People only get the pages for their own role, and only you can add another one.")
+        ui.flash("adm_role_flash")
+        a, b, c = st.columns([3, 2, 1], vertical_alignment="bottom")
+        a.selectbox("Account", list(others), format_func=others.get, key="adm_role_target")
+        b.selectbox("Role", ["vendor", "organization"], format_func=str.capitalize, key="adm_role_role")
+        c.button("Add role", key="adm_role_btn", width="stretch", on_click=_give_role, args=(account,))
     ui.section("Password help", "For someone who forgot their password and lost their recovery code.")
     st.caption("Only do this after you're sure who you're talking to. The code works once, for 24 hours, and "
                "lets them set a new password. Hand it over privately.")

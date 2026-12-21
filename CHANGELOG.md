@@ -1,5 +1,12 @@
 # Changelog and deviations from the specification
 
+## 0.9.0 — Admin access everywhere, clearer dark mode
+
+- The admin can use the vendor and organization pages as well. An organization the admin sets up is verified at once.
+- Everyone else sees only the pages and buttons for their own role and can't add roles themselves; the admin can
+  (Admin → Accounts → Add a role). Signing up as both vendor and organization still works.
+- Dark mode redone for current Streamlit: readable messages, hints, fields, switches and buttons on a softer background.
+
 ## 0.8.1 — Codes through Google Apps Script
 
 - Codes can be sent by a Google Apps Script (`apps_script/Code.gs`) from the owner's Gmail, set with

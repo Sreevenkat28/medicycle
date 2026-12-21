@@ -83,3 +83,16 @@ def resolve_issue(account_id, issue_id, approve, note):
         outcome = " The item was taken out of stock."
     repository.close_issue(issue_id, "RESOLVED" if approve else "REJECTED", note, _now())
     return {"ok": True, "message": ("Resolved." if approve else "Closed without action.") + outcome}
+
+
+@safe
+def give_role(account_id, target_id, role):
+    """Only the admin can add a role to an existing account; people can't change their own."""
+    _admin(account_id)
+    target = repository.get_account(target_id) if target_id else None
+    if target is None or target["is_admin"] or role not in ("vendor", "organization"):
+        raise ServiceError("Choose an account and a role.")
+    if target["is_vendor" if role == "vendor" else "is_org"]:
+        raise ServiceError(f"{target['username']} already has the {role} role.")
+    repository.set_account_roles(target_id, **{"is_vendor" if role == "vendor" else "is_org": True})
+    return {"ok": True, "message": f"{target['username']} now has the {role} role too."}

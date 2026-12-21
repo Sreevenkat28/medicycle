@@ -2,6 +2,7 @@ import streamlit as st
 
 from components import story, ui
 from components.nav import goto
+from components.session import current_account, has_role
 from data.repository import list_donations, list_organizations, list_requests
 from services.availability import summarize
 from services.expiry import days_left
@@ -15,8 +16,13 @@ def show():
     story.render(len(directory), dark=st.session_state.get("dark_mode", False))
 
     _, a, b, _ = st.columns([0.9, 1, 1, 0.9])
-    a.button("Give medicine away", type="primary", key="home_cta_donate", width="stretch",
-             on_click=goto, args=("pages/vendor.py",))
+    account = current_account()
+    if has_role(account, "vendor"):
+        a.button("Give medicine away", type="primary", key="home_cta_donate", width="stretch",
+                 on_click=goto, args=("pages/vendor.py",))
+    else:
+        a.button("Claim medicine", type="primary", key="home_cta_claim", width="stretch",
+                 on_click=goto, args=("pages/organization.py",))
     b.button("Find programs near you", key="home_cta_explore", width="stretch",
              on_click=goto, args=("pages/explore.py",))
 
@@ -63,11 +69,12 @@ def show():
                       f"{d['quantity']} × {d['dosage_form']} · {d['city']}",
                       ui.expiry_chip(d["expiry_month"])) for d in soon[:10]])
 
-    ui.dark_band("For organizations", "Tell donors what you need.",
-                 "Join MediCycle in a minute. Once an admin verifies you, claim checked medicine and post what you need.")
-    c = st.columns([1, 1.2, 1])[1]
-    c.button("Set up or open your organization", key="home_orgs", type="primary", width="stretch",
-             on_click=goto, args=("pages/account.py",))
+    if has_role(account, "organization"):
+        ui.dark_band("For organizations", "Tell donors what you need.",
+                     "Claim checked medicine and post requests that vendors can answer.")
+        c = st.columns([1, 1.2, 1])[1]
+        c.button("Open your organization page", key="home_orgs", type="primary", width="stretch",
+                 on_click=goto, args=("pages/organization.py",))
     ui.footer()
 
 

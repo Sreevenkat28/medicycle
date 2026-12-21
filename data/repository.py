@@ -177,9 +177,11 @@ def upsert_admin(username, display_name, password_hash, created_at):
 
 
 def retire_other_admins(keep_id):
-    """Only one admin: any other admin account loses the role and can no longer sign in."""
+    """Only one admin, who can also use the vendor and organization pages. Any other admin account loses the
+    role and can no longer sign in."""
     with get_connection() as conn:
-        conn.execute("UPDATE accounts SET is_admin = 0, password_hash = 'disabled', reset_hash = NULL, "
+        conn.execute("UPDATE accounts SET is_vendor = 1, is_org = 1 WHERE id = ? AND is_admin = 1", (keep_id,))
+        conn.execute("UPDATE accounts SET is_admin = 0, is_vendor = 0, is_org = 0, password_hash = 'disabled', reset_hash = NULL, "
                      "recovery_hash = NULL WHERE is_admin = 1 AND id != ?", (keep_id,))
 
 

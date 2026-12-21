@@ -18,7 +18,7 @@ _HTML = r"""
 <style>
   :root { --bg:#FFFFFF; --bg2:#EEF7F4; --ink:#1D1D1F; --muted:#6E6E73; --teal:#216477; --navy:#15324B;
           --mint:#36A88E; --card:#FFFFFF; --line:#F0F0F3; --dot:#D2D2D7; }
-  :root.dark { --bg:#000000; --bg2:#0B2326; --ink:#F5F5F7; --muted:#A1A1A6; --teal:#5CC5DA; --navy:#9AD7E6;
+  :root.dark { --bg:#101316; --bg2:#142A2E; --ink:#F2F4F6; --muted:#B6BEC7; --teal:#5CC5DA; --navy:#9AD7E6;
                --mint:#7FE0C4; --card:#1C1C1E; --line:#2C2C2E; --dot:#3A3A3C; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scrollbar-width: none; background: var(--bg); }
