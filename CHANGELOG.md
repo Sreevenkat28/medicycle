@@ -1,5 +1,11 @@
 # Changelog and deviations from the specification
 
+## 0.9.4 — Dark mode readability
+
+- Expander headers (e.g. "Forgot password?", FAQ items) no longer turn near-white after a click in dark mode, which hid their text.
+- Help (?) pop-ups are dark in dark mode instead of bright white.
+- The finished-step dot in the stepper has stronger contrast.
+
 ## 0.9.3 — Softer slide
 
 - Sliding is a little slower (0.65 s) with a small bounce at the end.
