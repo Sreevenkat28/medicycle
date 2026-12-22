@@ -54,6 +54,9 @@ the Admin tab, and its password is always this secret:
 
 To use a different admin sign-in, set `MEDICYCLE_ADMIN_USERNAME` as well. Any other admin account loses the role.
 
+The admin can act as every role but sees one at a time: the **View** dropdown in the top bar switches between
+Admin, Organization and Vendor, and each view shows only that role's page and buttons.
+
 Never commit the password. To change the admin password, change the secret and restart.
 
 ### Email codes

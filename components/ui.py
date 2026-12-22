@@ -13,7 +13,7 @@ from services.expiry import BAND_30, BAND_90, BAND_EXPIRED, band, days_left, par
 from services.geo import distance_text
 from services.workflow import STATUS_MEANING, status_label, status_name
 
-APP_VERSION = "0.9.5"
+APP_VERSION = "0.10.0"
 
 
 def strip():
@@ -180,13 +180,19 @@ def flash(key):
 
 def top_bar(account):
     """Dark-mode switch and who's signed in, right-aligned above the page."""
-    from components.session import sign_out  # avoid an import cycle at module load
-    who, out, right = st.columns([6, 1.1, 1.1], vertical_alignment="center")
+    from components.session import ADMIN_VIEWS, pick_admin_view, sign_out  # avoid an import cycle
+    is_admin = bool(account and account["is_admin"])
+    if is_admin:
+        who, view, out, right = st.columns([4.6, 1.6, 1.1, 1.1], vertical_alignment="center")
+    else:
+        who, out, right = st.columns([6, 1.1, 1.1], vertical_alignment="center")
     if account:
         roles = [r for r, f in (("Vendor", account["is_vendor"]), ("Organization", account["is_org"]),
                                 ("Admin", account["is_admin"])) if f]
-        if account["is_admin"]:
-            roles = ["Admin", "all access"]
+        if is_admin:
+            roles = ["Admin"]
+            view.selectbox("View", list(ADMIN_VIEWS), key="admin_view", on_change=pick_admin_view,
+                           label_visibility="collapsed", help="Pick which side of MediCycle to see.")
         who.markdown(f"<div class='mc-who'>Signed in as <b>{escape(account['display_name'])}</b> · "
                      f"{escape(' + '.join(roles))}</div>", unsafe_allow_html=True)
         out.button("Sign out", key="acct_signout", on_click=sign_out, type="tertiary")

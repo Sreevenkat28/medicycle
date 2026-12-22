@@ -1,5 +1,9 @@
 # Changelog and deviations from the specification
 
+## 0.10.0 — Admin views
+
+- The admin picks a view (Admin, Organization or Vendor) from a dropdown in the top bar instead of seeing every role's pages side by side. Each view shows only that role's page and buttons; switching jumps straight to that page.
+
 ## 0.9.5 — Autofill in dark mode
 
 - Email and password boxes filled in by the browser stay dark with light text, so typed or saved details are visible.

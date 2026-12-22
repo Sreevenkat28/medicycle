@@ -14,9 +14,29 @@ def current_account():
     return account
 
 
-def has_role(account, role):
+ADMIN_VIEWS = {"Admin": "admin", "Organization": "organization", "Vendor": "vendor"}
+
+
+def holds_role(account, role):
+    """Whether the account really has the role, whatever view the admin has picked."""
     return bool(account) and bool({"vendor": account["is_vendor"], "organization": account["is_org"],
                                    "admin": account["is_admin"]}.get(role))
+
+
+def admin_view():
+    """The role the admin is looking at the site as (admins pick one view at a time)."""
+    return ADMIN_VIEWS.get(st.session_state.get("admin_view", "Admin"), "admin")
+
+
+def has_role(account, role):
+    """Whether the role is active right now: the admin sees one view at a time, others their own roles."""
+    if not holds_role(account, role):
+        return False
+    return not account["is_admin"] or admin_view() == role
+
+
+def pick_admin_view():
+    st.session_state["_goto"] = ROLE_PAGES[admin_view()]
 
 
 def sign_in_as(account_id, role=None):
@@ -26,6 +46,6 @@ def sign_in_as(account_id, role=None):
 
 
 def sign_out():
-    for key in [k for k in st.session_state if k.startswith(("account_id", "acct_", "ven_", "org_", "adm_"))]:
+    for key in [k for k in st.session_state if k.startswith(("account_id", "acct_", "ven_", "org_", "adm_", "admin_view"))]:
         del st.session_state[key]
     st.session_state["_goto"] = "pages/account.py"

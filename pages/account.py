@@ -4,7 +4,7 @@ import streamlit as st
 
 from components import story, ui
 from components.org_form import org_fields, org_from_state
-from components.session import ROLE_PAGES, current_account, has_role, sign_in_as
+from components.session import ROLE_PAGES, current_account, has_role, holds_role, sign_in_as
 from data.directory import PROGRAMS
 from services import auth_service
 from services.verification import CODE_MINUTES, mask
@@ -62,7 +62,7 @@ def _do_verify():
         # stay on My account so the recovery code is seen before going anywhere else
         st.session_state["acct_recovery_code"] = res["recovery_code"]
         st.session_state["acct_flash"] = {"ok": True, "message": "Email verified and account created. Welcome!"}
-    elif has_role(current_account(), pending["role"]):
+    elif holds_role(current_account(), pending["role"]):
         sign_in_as(res["account_id"], pending["role"])
     else:
         st.session_state["acct_flash"] = {
@@ -220,7 +220,7 @@ def my_account(account):
     ui.hero("Account", f"Hi, {account['display_name']}.", "Your roles and where to go next.", small=True)
     ui.flash("acct_flash")
     _recovery_notice()
-    mine = [r for r in ("vendor", "organization", "admin") if has_role(account, r)]
+    mine = [r for r in ("vendor", "organization", "admin") if holds_role(account, r)]
     for col, role in zip(st.columns(3), mine):
         title, text = ROLE_TEXT[role]
         with col.container(border=True):
