@@ -1,5 +1,9 @@
 # Changelog and deviations from the specification
 
+## 0.10.1 — Admin views stick
+
+- Picking Organization or Vendor now really hides the Admin page; the chosen view was being reset when the page changed.
+
 ## 0.10.0 — Admin views
 
 - The admin picks a view (Admin, Organization or Vendor) from a dropdown in the top bar instead of seeing every role's pages side by side. Each view shows only that role's page and buttons; switching jumps straight to that page.

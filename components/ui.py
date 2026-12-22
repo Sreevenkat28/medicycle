@@ -13,7 +13,7 @@ from services.expiry import BAND_30, BAND_90, BAND_EXPIRED, band, days_left, par
 from services.geo import distance_text
 from services.workflow import STATUS_MEANING, status_label, status_name
 
-APP_VERSION = "0.10.0"
+APP_VERSION = "0.10.1"
 
 
 def strip():
@@ -191,7 +191,10 @@ def top_bar(account):
                                 ("Admin", account["is_admin"])) if f]
         if is_admin:
             roles = ["Admin"]
-            view.selectbox("View", list(ADMIN_VIEWS), key="admin_view", on_change=pick_admin_view,
+            names = list(ADMIN_VIEWS)
+            current = st.session_state.get("admin_view", "Admin")
+            st.session_state["admin_view_pick"] = current  # keep the dropdown showing the real view
+            view.selectbox("View", names, key="admin_view_pick", on_change=pick_admin_view,
                            label_visibility="collapsed", help="Pick which side of MediCycle to see.")
         who.markdown(f"<div class='mc-who'>Signed in as <b>{escape(account['display_name'])}</b> · "
                      f"{escape(' + '.join(roles))}</div>", unsafe_allow_html=True)

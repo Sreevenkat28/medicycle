@@ -25,7 +25,7 @@ def holds_role(account, role):
 
 def admin_view():
     """The role the admin is looking at the site as (admins pick one view at a time)."""
-    return ADMIN_VIEWS.get(st.session_state.get("admin_view", "Admin"), "admin")
+    return ADMIN_VIEWS.get(st.session_state.get("admin_view", "Admin"), "admin")  # plain state, not a widget key
 
 
 def has_role(account, role):
@@ -36,6 +36,8 @@ def has_role(account, role):
 
 
 def pick_admin_view():
+    # The dropdown's own key is reset when the page changes, so the choice is kept under a plain key.
+    st.session_state["admin_view"] = st.session_state.get("admin_view_pick", "Admin")
     st.session_state["_goto"] = ROLE_PAGES[admin_view()]
 
 
