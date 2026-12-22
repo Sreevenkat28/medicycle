@@ -1,5 +1,9 @@
 # Changelog and deviations from the specification
 
+## 0.9.5 — Autofill in dark mode
+
+- Email and password boxes filled in by the browser stay dark with light text, so typed or saved details are visible.
+
 ## 0.9.4 — Dark mode readability
 
 - Expander headers (e.g. "Forgot password?", FAQ items) no longer turn near-white after a click in dark mode, which hid their text.

@@ -260,6 +260,10 @@ hr { border-color: var(--mc-line) !important; }
 .stApp input, .stApp textarea { background: transparent !important; color: var(--mc-ink) !important;
   -webkit-text-fill-color: var(--mc-ink); caret-color: var(--mc-ink); }
 .stTextArea textarea { background: var(--mc-field) !important; border-color: var(--mc-edge) !important; }
+.stApp input:-webkit-autofill, .stApp input:-webkit-autofill:hover, .stApp input:-webkit-autofill:focus,
+.stApp input:-webkit-autofill:active, .stApp input:autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--mc-field) inset !important; box-shadow: 0 0 0 1000px var(--mc-field) inset !important;
+  -webkit-text-fill-color: var(--mc-ink) !important; caret-color: var(--mc-ink); transition: background-color 99999s 0s; }
 .stApp input::placeholder, .stApp textarea::placeholder { color: #A3ACB5 !important; opacity: 1;
   -webkit-text-fill-color: #A3ACB5; }
 [data-testid="stTextInputRootElement"] button, [data-testid="stSelectbox"] button, [data-testid="stMultiSelect"] button {
