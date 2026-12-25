@@ -20,6 +20,9 @@ def show():
     if has_role(account, "vendor"):
         a.button("Give medicine away", type="primary", key="home_cta_donate", width="stretch",
                  on_click=goto, args=("pages/vendor.py",))
+    elif has_role(account, "admin"):
+        a.button("Review items", type="primary", key="home_cta_review", width="stretch",
+                 on_click=goto, args=("pages/admin.py",))
     else:
         a.button("Claim medicine", type="primary", key="home_cta_claim", width="stretch",
                  on_click=goto, args=("pages/organization.py",))

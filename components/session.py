@@ -41,6 +41,14 @@ def pick_admin_view():
     st.session_state["_goto"] = ROLE_PAGES[admin_view()]
 
 
+def follow_admin_view(account, target):
+    """A button that opens another role's page switches the admin to that view, so the page is there to open."""
+    if account and account["is_admin"]:
+        for name, role in ADMIN_VIEWS.items():
+            if ROLE_PAGES[role] == target:
+                st.session_state["admin_view"] = name
+
+
 def sign_in_as(account_id, role=None):
     st.session_state["account_id"] = account_id
     if role:
@@ -48,6 +56,7 @@ def sign_in_as(account_id, role=None):
 
 
 def sign_out():
-    for key in [k for k in st.session_state if k.startswith(("account_id", "acct_", "ven_", "org_", "adm_", "admin_view"))]:
+    for key in [k for k in st.session_state if k.startswith(("account_id", "acct_", "ven_", "org_", "adm_",
+                                                                 "admin_view"))]:
         del st.session_state[key]
     st.session_state["_goto"] = "pages/account.py"

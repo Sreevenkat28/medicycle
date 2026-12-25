@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from data import repository
-from data.database import get_connection, initialize_database
+from data.database import SCHEMA_VERSION, get_connection, initialize_database
 from data.directory import PROGRAMS
 from services.workflow import DONATION_STATUSES, DONATION_TRANSITIONS
 from tests.helpers import org_account, vendor
@@ -41,12 +41,12 @@ def test_old_demo_schema_is_replaced(temp_db):
         conn.execute("CREATE TABLE IF NOT EXISTS legacy_marker (x)")
     initialize_database()
     with get_connection() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     assert len(repository.list_organizations()) == len(PROGRAMS)
 
 
 def test_v3_upgrade_keeps_accounts(temp_db):
-    """v3 → v4 only adds recovery columns; existing accounts survive."""
+    """Upgrading from v3 only adds columns; existing accounts survive."""
     import sqlite3
     from data.database import get_db_path
     initialize_database()
@@ -63,7 +63,7 @@ def test_v3_upgrade_keeps_accounts(temp_db):
     auth = repository.get_account_auth("old")
     assert auth["display_name"] == "Old" and auth["recovery_hash"] is None
     with sqlite3.connect(get_db_path()) as raw:
-        assert raw.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert raw.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
 
 
 def test_create_records_event():

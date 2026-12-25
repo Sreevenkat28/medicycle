@@ -3,7 +3,7 @@ import logging
 import streamlit as st
 
 from components import ui
-from components.session import current_account, has_role
+from components.session import current_account, follow_admin_view, has_role
 from components.style import inject as inject_css
 from data.database import initialize_database
 from services.auth_service import ensure_admin
@@ -25,6 +25,7 @@ except Exception:
 st.session_state.setdefault("dark_mode", False)
 inject_css(dark=st.session_state["dark_mode"])
 account = current_account()
+follow_admin_view(account, st.session_state.get("_goto"))
 
 if account:
     paths = [("pages/home.py", "Home"), ("pages/explore.py", "Explore")]

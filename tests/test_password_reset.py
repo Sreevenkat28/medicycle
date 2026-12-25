@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from data import repository
 from services import auth_service
-from tests.helpers import PASSWORD, admin, vendor
+from tests.helpers import ADMIN_EMAIL, PASSWORD, admin, vendor
 
 NEW = "brand-new-password-42"
 
@@ -85,7 +85,7 @@ def test_only_admins_issue_codes_and_not_for_admins(monkeypatch):
 
 def test_admin_cannot_use_forgot_password(monkeypatch):
     admin(monkeypatch)
-    res = auth_service.reset_password("admin", "AAAA-AAAA-AAAA-AAAA", NEW, NEW)
+    res = auth_service.reset_password(ADMIN_EMAIL, "AAAA-AAAA-AAAA-AAAA", NEW, NEW)
     assert "secret" in res["errors"][0]
 
 

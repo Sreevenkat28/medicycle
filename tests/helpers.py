@@ -9,6 +9,7 @@ from services.expiry import months_from_now
 OK_DECL = {"sealed": True, "room_temp": True, "not_controlled": True, "not_recalled": True}
 PASSWORD = "correct-horse-battery"
 ADMIN_PASSWORD = "admin-secret-password"
+ADMIN_EMAIL = "owner@example.com"
 CITY = "Hyderabad, India"
 
 
@@ -33,10 +34,11 @@ def vendor(username="vendor1"):
 
 
 def admin(monkeypatch):
+    monkeypatch.setenv("MEDICYCLE_ADMIN_USERNAME", ADMIN_EMAIL)
     monkeypatch.setenv("MEDICYCLE_ADMIN_PASSWORD", ADMIN_PASSWORD)
     auth_service._ADMIN_READY.clear()
     assert auth_service.ensure_admin()
-    return repository.get_account_auth("admin")["id"]
+    return repository.get_account_auth(ADMIN_EMAIL)["id"]
 
 
 def org_account(username="clinic1", name="Test Care Foundation", city=CITY, min_months=3, verified=True,

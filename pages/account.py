@@ -1,5 +1,8 @@
 """Sign in / create account. Three doors — Vendor, Organization, Admin — onto one account system:
-the same person can be a vendor and an organization with one login."""
+the same person can be a vendor and an organization with one login.
+
+Everything with a password sits in an st.form. Outside a form, pressing Tab after a password moves to its "show
+password" icon and Streamlit never sends what was typed, so the password arrives empty."""
 import streamlit as st
 
 from components import story, ui
@@ -94,12 +97,16 @@ def _code_step(pending):
     with st.container(border=True):
         if pending.get("need_email"):
             ui.card_title("Add your email", "Your account doesn't have one yet")
-            st.text_input("Email", key="acct_add_email")
-            st.button("Send code", key="acct_add_email_btn", type="primary", width="stretch", on_click=_send_code)
+            with st.form("add_email_form", border=False):
+                st.text_input("Email", key="acct_add_email")
+                st.form_submit_button("Send code", key="acct_add_email_btn", type="primary", width="stretch",
+                                      on_click=_send_code)
         else:
             ui.card_title("Check your email", f"We sent a 6-digit code to {mask(pending['email'])}")
-            st.text_input("Verification code", key="acct_otp", max_chars=7, placeholder="123456")
-            st.button("Verify", key="acct_otp_btn", type="primary", width="stretch", on_click=_do_verify)
+            with st.form("code_form", border=False):
+                st.text_input("Verification code", key="acct_otp", max_chars=7, placeholder="123456")
+                st.form_submit_button("Verify", key="acct_otp_btn", type="primary", width="stretch",
+                                      on_click=_do_verify)
             st.caption(f"The code works once and lasts {CODE_MINUTES} minutes. Not there? Check your spam folder.")
             st.button("Send a new code", key="acct_otp_resend", width="stretch", on_click=_send_code)
         st.button("Start again", key="acct_otp_cancel", type="tertiary", on_click=_cancel)
@@ -121,12 +128,13 @@ def _forgot(role):
     with st.expander("Forgot password?"):
         st.caption("Enter your email or username and the recovery code you saved when you signed up. Lost it too? Ask a "
                    "MediCycle admin for a one-time reset code.")
-        st.text_input("Email or username", key=f"{p}_user")
-        st.text_input("Recovery or reset code", key=f"{p}_code", placeholder="XXXX-XXXX-XXXX-XXXX")
-        a, b = st.columns(2)
-        a.text_input("New password", type="password", key=f"{p}_pw")
-        b.text_input("Repeat new password", type="password", key=f"{p}_pw2")
-        st.button("Reset password", key=f"{p}_btn", width="stretch", on_click=_do_reset, args=(role,))
+        with st.form(f"{p}_form", border=False):
+            st.text_input("Email or username", key=f"{p}_user")
+            st.text_input("Recovery or reset code", key=f"{p}_code", placeholder="XXXX-XXXX-XXXX-XXXX")
+            a, b = st.columns(2)
+            a.text_input("New password", type="password", key=f"{p}_pw")
+            b.text_input("Repeat new password", type="password", key=f"{p}_pw2")
+            st.form_submit_button("Reset password", key=f"{p}_btn", width="stretch", on_click=_do_reset, args=(role,))
 
 
 def _create(role):
@@ -134,31 +142,32 @@ def _create(role):
     p = f"acct_new_{role}"
     with st.expander(f"New here? Create a {title} account" if role == "vendor"
                      else f"New here? Create an {title} account"):
-        st.text_input("Email", key=f"{p}_email", help="We send a code here now and each time you sign in.")
-        st.text_input("Username", key=f"{p}_user", help="3–30 letters or numbers. Not your email.")
-        st.text_input("Display name", key=f"{p}_name", max_chars=60)
-        a, b = st.columns(2)
-        a.text_input("Password (10+ characters)", type="password", key=f"{p}_pw")
-        b.text_input("Repeat password", type="password", key=f"{p}_pw2")
         other = "an organization" if role == "vendor" else "a vendor (I also want to give away medicine)"
         also = st.checkbox(f"This account is also {other}", key=f"{p}_also")
-        if role == "organization" or also:
-            st.markdown("**Organization details** — an admin verifies these before you can claim items.")
-            org_fields(p)
-        st.caption("Your email stays private and is only used for codes. After signing up you'll get a recovery code — "
-                   "save it so you can reset your password.")
-        st.button("Create account", type="primary", key=f"{p}_create", width="stretch",
-                  on_click=_do_sign_up, args=(role,))
+        with st.form(f"{p}_form", border=False):
+            st.text_input("Email", key=f"{p}_email", help="We send a code here now and each time you sign in.")
+            st.text_input("Username", key=f"{p}_user", help="3–30 letters or numbers. Not your email.")
+            st.text_input("Display name", key=f"{p}_name", max_chars=60)
+            a, b = st.columns(2)
+            a.text_input("Password (10+ characters)", type="password", key=f"{p}_pw")
+            b.text_input("Repeat password", type="password", key=f"{p}_pw2")
+            if role == "organization" or also:
+                st.markdown("**Organization details** — an admin verifies these before you can claim items.")
+                org_fields(p)
+            st.caption("Your email stays private and is only used for codes. After signing up you'll get a recovery "
+                       "code — save it so you can reset your password.")
+            st.form_submit_button("Create account", type="primary", key=f"{p}_create", width="stretch",
+                                  on_click=_do_sign_up, args=(role,))
 
 
 def _door(role):
     title, text = ROLE_TEXT[role]
     st.caption(text)
-    with st.container(border=True):
+    with st.form(f"{role}_login_form"):  # a form: see the note at the top
         st.text_input("Admin email" if role == "admin" else "Email or username", key=f"acct_{role}_user")
         st.text_input("Password", type="password", key=f"acct_{role}_pw")
-        st.button("Sign in", type="primary", key=f"acct_{role}_login", width="stretch",
-                  on_click=_do_sign_in, args=(role,))
+        st.form_submit_button("Sign in", type="primary", key=f"acct_{role}_login", width="stretch",
+                              on_click=_do_sign_in, args=(role,))
     if role == "admin":
         st.caption("There's one admin account, tied to the owner's email. Nobody can sign up as an admin.")
         if not auth_service.admin_configured():
@@ -206,14 +215,18 @@ def security(account):
         return
     left, right = st.columns(2, gap="large")
     with left.expander("Change password"):
-        st.text_input("Current password", type="password", key="acct_cp_old")
-        st.text_input("New password (10+ characters)", type="password", key="acct_cp_new")
-        st.text_input("Repeat new password", type="password", key="acct_cp_new2")
-        st.button("Change password", key="acct_cp_btn", width="stretch", on_click=_change_password, args=(account,))
+        with st.form("change_password_form", border=False):
+            st.text_input("Current password", type="password", key="acct_cp_old")
+            st.text_input("New password (10+ characters)", type="password", key="acct_cp_new")
+            st.text_input("Repeat new password", type="password", key="acct_cp_new2")
+            st.form_submit_button("Change password", key="acct_cp_btn", width="stretch",
+                                  on_click=_change_password, args=(account,))
     with right.expander("Get a new recovery code"):
         st.caption("Lost your recovery code? Make a new one. The old one stops working.")
-        st.text_input("Current password", type="password", key="acct_rc_pw")
-        st.button("Make new recovery code", key="acct_rc_btn", width="stretch", on_click=_new_code, args=(account,))
+        with st.form("recovery_code_form", border=False):
+            st.text_input("Current password", type="password", key="acct_rc_pw")
+            st.form_submit_button("Make new recovery code", key="acct_rc_btn", width="stretch",
+                                  on_click=_new_code, args=(account,))
 
 
 def my_account(account):

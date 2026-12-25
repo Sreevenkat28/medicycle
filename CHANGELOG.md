@@ -1,5 +1,12 @@
 # Changelog and deviations from the specification
 
+## 0.10.2 — Tab key, admin buttons and tests
+
+- Pressing Tab after typing a password no longer sends an empty password. Enter now submits these forms too.
+- My account's "Open … page" buttons work in every admin view: they switch to that view first.
+- In Admin view, Home's main button is "Review items" instead of "Claim medicine", which led nowhere.
+- Tests now cover email codes, the sign-in lock, per-role pages and admin views, and match the current app.
+
 ## 0.10.1 — Admin views stick
 
 - Picking Organization or Vendor now really hides the Admin page; the chosen view was being reset when the page changed.

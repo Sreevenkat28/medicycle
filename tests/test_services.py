@@ -12,7 +12,7 @@ from services.availability import summarize
 from services.common import UNAVAILABLE_MESSAGE, UNEXPECTED_MESSAGE, ServiceError
 from services.expiry import add_months, months_from_now
 from services.geo import CITIES, distance_km, sort_by_distance
-from tests.helpers import (ADMIN_PASSWORD, CITY, OK_DECL, PASSWORD, admin, directory_id, org_account,
+from tests.helpers import (ADMIN_EMAIL, ADMIN_PASSWORD, CITY, OK_DECL, PASSWORD, admin, directory_id, org_account,
                            org_details, photo, stocked, submit, vendor)
 
 
@@ -32,10 +32,13 @@ def test_same_account_can_be_vendor_and_organization():
     assert repository.get_organization(org)["owner_account_id"] == acct
 
 
-def test_add_role_later():
-    v = vendor()
-    assert auth.add_role(v, "organization", org_details("Late Org"))["ok"]
-    assert repository.get_account(v)["is_org"] == 1
+def test_only_admin_adds_a_role(monkeypatch):
+    a, v = admin(monkeypatch), vendor()
+    assert not auth.set_up_org(v, org_details("Late Org"))["ok"]
+    assert not adm.give_role(v, v, "organization")["ok"]
+    assert adm.give_role(a, v, "organization")["ok"]
+    assert not adm.give_role(a, v, "admin")["ok"]
+    assert auth.set_up_org(v, org_details("Late Org"))["ok"]
     assert repository.get_organization_for_account(v)["verification"] == "pending"
 
 
@@ -68,7 +71,7 @@ def test_admin_comes_only_from_secret(monkeypatch):
     assert not auth.ensure_admin()
     a = admin(monkeypatch)
     assert repository.get_account(a)["is_admin"] == 1
-    assert auth.sign_in("admin", ADMIN_PASSWORD)["ok"]
+    assert auth.sign_in(ADMIN_EMAIL, ADMIN_PASSWORD)["ok"]
     assert not any(acc["is_admin"] for acc in repository.list_accounts() if acc["id"] != a)
 
 
